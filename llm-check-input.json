@@ -1,0 +1,18 @@
+[
+  {
+    "cve_id": "CVE-TEST-0001",
+    "title": "Apache HTTP Server path traversal",
+    "description": "Remote path traversal vulnerability in Apache HTTP Server web interface.",
+    "published_at": "2026-03-24T00:00:00Z",
+    "detail_url": "https://example.local/cve/CVE-TEST-0001",
+    "vendor": "Apache",
+    "product": "HTTP Server",
+    "affected_versions": ["2.4.49"],
+    "protocols": ["http"],
+    "ports": [80,443],
+    "service_fingerprints": ["Server: Apache/2.4.x"],
+    "vuln_type": "path_traversal",
+    "attack_vector": "remote",
+    "references": []
+  }
+]

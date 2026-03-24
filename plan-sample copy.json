@@ -1,0 +1,1485 @@
+[
+  {
+    "cve_id": "CVE-2026-33475",
+    "strategy": "non_network",
+    "reason": "No reliable network-service attack surface detected; skipping port/service recon plan.",
+    "steps": [],
+    "risk_controls": {
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2026-33309",
+    "strategy": "non_network",
+    "reason": "No reliable network-service attack surface detected; skipping port/service recon plan.",
+    "steps": [],
+    "risk_controls": {
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25647",
+    "strategy": "staged",
+    "steps": [
+      {
+        "tool": "masscan",
+        "args": [
+          "-p",
+          "80,443",
+          "--open-only",
+          "--rate=100000"
+        ],
+        "purpose": "Fast discovery on CVE-targeted ports",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "CVE-2019-25647 targets HTTP services on ports 80 and 443 for remote code execution via the image manager. The plan uses allowed tools and respects rate limits and denied flags. Args order adjusted for clarity and optional safe flags added where applicable."
+      },
+      {
+        "tool": "httpx",
+        "args": [
+          "-silent",
+          "-json",
+          "-title",
+          "-server",
+          "-tech-detect"
+        ],
+        "purpose": "HTTP service fingerprint and technology detection",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        },
+        "notes": "HTTP service fingerprint and technology detection with silent and JSON output for parsing."
+      },
+      {
+        "tool": "nuclei",
+        "args": [
+          "-silent",
+          "-json",
+          "-t",
+          "cves/2019/CVE-2019-25647.yaml"
+        ],
+        "purpose": "Vulnerability validation against candidate hosts",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Vulnerability validation against candidate hosts using specific CVE template."
+      }
+    ],
+    "fallbacks": [
+      {
+        "tool": "nmap",
+        "args": [
+          "-sV",
+          "-Pn",
+          "-p",
+          "80,443",
+          "--reason"
+        ],
+        "purpose": "Fallback service validation when primary fingerprint is inconclusive",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      }
+    ],
+    "risk_controls": {
+      "max_rate_pps": 100000,
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25646",
+    "strategy": "staged",
+    "steps": [
+      {
+        "tool": "masscan",
+        "args": [
+          "-p25,80,443,587",
+          "--open-only",
+          "--rate=100000"
+        ],
+        "purpose": "Fast discovery on CVE-targeted ports",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Focus on SMTP service on port 25 for vulnerability related to MAIL FROM command buffer overflow. HTTP-related steps adjusted for proper flag order and safe usage. No masscan for non-HTTP ports due to risk controls and CVE context."
+      },
+      {
+        "tool": "httpx",
+        "args": [
+          "-silent",
+          "-json",
+          "-title",
+          "-server",
+          "-tech-detect"
+        ],
+        "purpose": "HTTP service fingerprint and technology detection",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        },
+        "notes": "HTTP service fingerprint and technology detection with silent and JSON output first for cleaner parsing."
+      },
+      {
+        "tool": "nuclei",
+        "args": [
+          "-silent",
+          "-json",
+          "-t",
+          "cves/2019/CVE-2019-25646.yaml"
+        ],
+        "purpose": "Vulnerability validation against candidate hosts",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Vulnerability validation against candidate hosts using specific CVE template."
+      }
+    ],
+    "fallbacks": [
+      {
+        "tool": "nmap",
+        "args": [
+          "-sV",
+          "-Pn",
+          "-p",
+          "25,80,443,587",
+          "--reason"
+        ],
+        "purpose": "Fallback service validation when primary fingerprint is inconclusive",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      }
+    ],
+    "risk_controls": {
+      "max_rate_pps": 100000,
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25643",
+    "strategy": "staged",
+    "steps": [
+      {
+        "tool": "masscan",
+        "args": [
+          "-p",
+          "80,443",
+          "--open-only",
+          "--rate",
+          "100000"
+        ],
+        "purpose": "Fast discovery on CVE-targeted ports",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "CVE-2019-25643 is a remote SQL injection vulnerability in eNdonesia Portal's HTTP service on ports 80 and 443. Recon plan focuses on HTTP service discovery and validation with safe flags and ordered args for clarity."
+      },
+      {
+        "tool": "httpx",
+        "args": [
+          "-silent",
+          "-json",
+          "-title",
+          "-server",
+          "-tech-detect"
+        ],
+        "purpose": "HTTP service fingerprint and technology detection",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        },
+        "notes": "HTTP service fingerprint and technology detection with silent and JSON output first for cleaner parsing."
+      },
+      {
+        "tool": "nuclei",
+        "args": [
+          "-silent",
+          "-json",
+          "-t",
+          "cves/2019/CVE-2019-25643.yaml"
+        ],
+        "purpose": "Vulnerability validation against candidate hosts",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Vulnerability validation against candidate hosts using CVE-specific template with silent and JSON output."
+      }
+    ],
+    "fallbacks": [
+      {
+        "tool": "nmap",
+        "args": [
+          "-sV",
+          "-Pn",
+          "-p",
+          "80,443",
+          "--reason"
+        ],
+        "purpose": "Fallback service validation when primary fingerprint is inconclusive",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      }
+    ],
+    "risk_controls": {
+      "max_rate_pps": 100000,
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25642",
+    "strategy": "non_network",
+    "reason": "No reliable network-service attack surface detected; skipping port/service recon plan.",
+    "steps": [],
+    "risk_controls": {
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25641",
+    "strategy": "non_network",
+    "reason": "No reliable network-service attack surface detected; skipping port/service recon plan.",
+    "steps": [],
+    "risk_controls": {
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25640",
+    "strategy": "staged",
+    "steps": [
+      {
+        "tool": "masscan",
+        "args": [
+          "-p80,443",
+          "--open-only",
+          "--rate=100000"
+        ],
+        "purpose": "Fast discovery on CVE-targeted ports",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Target only HTTP ports 80 and 443 as per CVE details. Maintain safe flags and argument order for reliable and silent scanning. Use -silent and -json flags early for consistent output parsing."
+      },
+      {
+        "tool": "httpx",
+        "args": [
+          "-silent",
+          "-json",
+          "-title",
+          "-server",
+          "-tech-detect"
+        ],
+        "purpose": "HTTP service fingerprint and technology detection",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        },
+        "notes": "HTTP service fingerprinting and technology detection with silent and JSON output for automation."
+      },
+      {
+        "tool": "nuclei",
+        "args": [
+          "-silent",
+          "-json",
+          "-t",
+          "cves/2019/CVE-2019-25640.yaml"
+        ],
+        "purpose": "Vulnerability validation against candidate hosts",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Validate vulnerability using specific CVE template with silent and JSON output for integration."
+      }
+    ],
+    "fallbacks": [
+      {
+        "tool": "nmap",
+        "args": [
+          "-sV",
+          "-Pn",
+          "-p",
+          "80,443",
+          "--reason"
+        ],
+        "purpose": "Fallback service validation when primary fingerprint is inconclusive",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      }
+    ],
+    "risk_controls": {
+      "max_rate_pps": 100000,
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25639",
+    "strategy": "staged",
+    "steps": [
+      {
+        "tool": "masscan",
+        "args": [
+          "-p",
+          "80,443",
+          "--open-only",
+          "--rate=100000"
+        ],
+        "purpose": "Fast discovery on CVE-targeted ports",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Target is a web application vulnerable to SQL injection via HTTP POST parameters on ports 80 and 443. Use staged scanning with rate limits and silent output for efficiency and noise reduction."
+      },
+      {
+        "tool": "httpx",
+        "args": [
+          "-silent",
+          "-json",
+          "-title",
+          "-server",
+          "-tech-detect"
+        ],
+        "purpose": "HTTP service fingerprint and technology detection",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        },
+        "notes": "HTTP service fingerprint and technology detection with silent and JSON output for parsing."
+      },
+      {
+        "tool": "nuclei",
+        "args": [
+          "-silent",
+          "-json",
+          "-t",
+          "cves/2019/CVE-2019-25639.yaml"
+        ],
+        "purpose": "Vulnerability validation against candidate hosts",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Vulnerability validation against candidate hosts using specific CVE template."
+      }
+    ],
+    "fallbacks": [
+      {
+        "tool": "nmap",
+        "args": [
+          "-sV",
+          "-Pn",
+          "-p",
+          "80,443",
+          "--reason"
+        ],
+        "purpose": "Fallback service validation when primary fingerprint is inconclusive",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      }
+    ],
+    "risk_controls": {
+      "max_rate_pps": 100000,
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25637",
+    "strategy": "staged",
+    "steps": [
+      {
+        "tool": "masscan",
+        "args": [
+          "-p",
+          "80,443",
+          "--open-only",
+          "--rate=100000"
+        ],
+        "purpose": "Fast discovery on CVE-targeted ports",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "CVE-2019-25637 is a remote buffer overflow vulnerability in X-NetStat Pro HTTP service on ports 80 and 443. Recon plan focuses on targeted port scanning and HTTP service fingerprinting with safe flags and ordered args for efficiency and compliance."
+      },
+      {
+        "tool": "httpx",
+        "args": [
+          "-silent",
+          "-json",
+          "-title",
+          "-server",
+          "-tech-detect"
+        ],
+        "purpose": "HTTP service fingerprint and technology detection",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        },
+        "notes": "HTTP service fingerprint and technology detection with silent and JSON output for parsing."
+      },
+      {
+        "tool": "nuclei",
+        "args": [
+          "-silent",
+          "-json",
+          "-t",
+          "cves/2019/CVE-2019-25637.yaml"
+        ],
+        "purpose": "Vulnerability validation against candidate hosts",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Vulnerability validation against candidate hosts using specific CVE template."
+      }
+    ],
+    "fallbacks": [
+      {
+        "tool": "nmap",
+        "args": [
+          "-sV",
+          "-Pn",
+          "-p",
+          "80,443",
+          "--reason"
+        ],
+        "purpose": "Fallback service validation when primary fingerprint is inconclusive",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      }
+    ],
+    "risk_controls": {
+      "max_rate_pps": 100000,
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25636",
+    "strategy": "staged",
+    "steps": [
+      {
+        "tool": "masscan",
+        "args": [
+          "-p",
+          "80,443",
+          "--open-only",
+          "--rate=100000"
+        ],
+        "purpose": "Fast discovery on CVE-targeted ports",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Target is a web application vulnerable to SQL injection via HTTP GET parameters on ports 80 and 443. Use masscan for fast port discovery with rate limiting, httpx for HTTP service fingerprinting with minimal output, nuclei for vulnerability validation with specific CVE template, and nmap as fallback for service validation if needed."
+      },
+      {
+        "tool": "httpx",
+        "args": [
+          "-silent",
+          "-json",
+          "-title",
+          "-server",
+          "-tech-detect"
+        ],
+        "purpose": "HTTP service fingerprint and technology detection",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        },
+        "notes": "HTTP service fingerprint and technology detection with silent and JSON output for parsing."
+      },
+      {
+        "tool": "nuclei",
+        "args": [
+          "-silent",
+          "-json",
+          "-t",
+          "cves/2019/CVE-2019-25636.yaml"
+        ],
+        "purpose": "Vulnerability validation against candidate hosts",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Vulnerability validation against candidate hosts using specific CVE template."
+      }
+    ],
+    "fallbacks": [
+      {
+        "tool": "nmap",
+        "args": [
+          "-sV",
+          "-Pn",
+          "-p",
+          "80,443",
+          "--reason"
+        ],
+        "purpose": "Fallback service validation when primary fingerprint is inconclusive",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      }
+    ],
+    "risk_controls": {
+      "max_rate_pps": 100000,
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25635",
+    "strategy": "staged",
+    "steps": [
+      {
+        "tool": "masscan",
+        "args": [
+          "-p",
+          "80,443",
+          "--open-only",
+          "--rate=100000"
+        ],
+        "purpose": "Fast discovery on CVE-targeted ports",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "CVE-2019-25635 targets HTTP services on ports 80 and 443 with SQL injection vulnerabilities. Adjusted args order and safe flags for clarity and compliance with risk controls."
+      },
+      {
+        "tool": "httpx",
+        "args": [
+          "-silent",
+          "-json",
+          "-title",
+          "-server",
+          "-tech-detect"
+        ],
+        "purpose": "HTTP service fingerprint and technology detection",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        },
+        "notes": "HTTP service fingerprint and technology detection with silent and JSON output for parsing."
+      },
+      {
+        "tool": "nuclei",
+        "args": [
+          "-silent",
+          "-json",
+          "-t",
+          "cves/2019/CVE-2019-25635.yaml"
+        ],
+        "purpose": "Vulnerability validation against candidate hosts",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Vulnerability validation against candidate hosts using specific CVE template."
+      }
+    ],
+    "fallbacks": [
+      {
+        "tool": "nmap",
+        "args": [
+          "-sV",
+          "-Pn",
+          "-p",
+          "80,443",
+          "--reason"
+        ],
+        "purpose": "Fallback service validation when primary fingerprint is inconclusive",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      }
+    ],
+    "risk_controls": {
+      "max_rate_pps": 100000,
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25634",
+    "strategy": "staged",
+    "steps": [
+      {
+        "tool": "masscan",
+        "args": [
+          "-p",
+          "80,443",
+          "--open-only",
+          "--rate=100000"
+        ],
+        "purpose": "Fast discovery on CVE-targeted ports",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "CVE-2019-25634 is a remote HTTP service vulnerability; recon focuses on HTTP ports 80 and 443 with safe flags and ordered args for efficiency and clarity."
+      },
+      {
+        "tool": "httpx",
+        "args": [
+          "-silent",
+          "-json",
+          "-title",
+          "-server",
+          "-tech-detect"
+        ],
+        "purpose": "HTTP service fingerprint and technology detection",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        },
+        "notes": "HTTP service fingerprint and technology detection with silent and JSON output prioritized for parsing."
+      },
+      {
+        "tool": "nuclei",
+        "args": [
+          "-silent",
+          "-json",
+          "-t",
+          "cves/2019/CVE-2019-25634.yaml"
+        ],
+        "purpose": "Vulnerability validation against candidate hosts",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Vulnerability validation against candidate hosts using specific CVE template with silent and JSON output."
+      }
+    ],
+    "fallbacks": [
+      {
+        "tool": "nmap",
+        "args": [
+          "-sV",
+          "-Pn",
+          "-p",
+          "80,443",
+          "--reason"
+        ],
+        "purpose": "Fallback service validation when primary fingerprint is inconclusive",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      }
+    ],
+    "risk_controls": {
+      "max_rate_pps": 100000,
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25633",
+    "strategy": "non_network",
+    "reason": "No reliable network-service attack surface detected; skipping port/service recon plan.",
+    "steps": [],
+    "risk_controls": {
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25631",
+    "strategy": "non_network",
+    "reason": "No reliable network-service attack surface detected; skipping port/service recon plan.",
+    "steps": [],
+    "risk_controls": {
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25630",
+    "strategy": "non_network",
+    "reason": "No reliable network-service attack surface detected; skipping port/service recon plan.",
+    "steps": [],
+    "risk_controls": {
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25629",
+    "strategy": "staged",
+    "steps": [
+      {
+        "tool": "masscan",
+        "args": [
+          "-p80,443",
+          "--rate=100000",
+          "--open-only"
+        ],
+        "purpose": "Fast discovery on CVE-targeted ports",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "CVE-2019-25629 affects a local application (AIDA64 Extreme) via logging functionality and does not expose a client-server network service attack surface. Network scanning and HTTP service fingerprinting are not applicable for this vulnerability."
+      },
+      {
+        "tool": "httpx",
+        "args": [
+          "-title",
+          "-server",
+          "-tech-detect",
+          "-silent",
+          "-json"
+        ],
+        "purpose": "HTTP service fingerprint and technology detection",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      },
+      {
+        "tool": "nuclei",
+        "args": [
+          "-silent",
+          "-json",
+          "-t",
+          "cves/2019/CVE-2019-25629.yaml"
+        ],
+        "purpose": "Vulnerability validation against candidate hosts",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        }
+      }
+    ],
+    "fallbacks": [
+      {
+        "tool": "nmap",
+        "args": [
+          "-sV",
+          "-Pn",
+          "-p",
+          "80,443",
+          "--reason"
+        ],
+        "purpose": "Fallback service validation when primary fingerprint is inconclusive",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      }
+    ],
+    "risk_controls": {
+      "max_rate_pps": 100000,
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25628",
+    "strategy": "staged",
+    "steps": [
+      {
+        "tool": "masscan",
+        "args": [
+          "-p",
+          "80,443",
+          "--open-only",
+          "--rate=100000"
+        ],
+        "purpose": "Fast discovery on CVE-targeted ports",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "CVE-2019-25628 targets HTTP services on ports 80 and 443. Adjusted args order and added safe flags for silent and JSON output where applicable. Maintained port and protocol filters as required."
+      },
+      {
+        "tool": "httpx",
+        "args": [
+          "-silent",
+          "-json",
+          "-title",
+          "-server",
+          "-tech-detect"
+        ],
+        "purpose": "HTTP service fingerprint and technology detection",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        },
+        "notes": "HTTP service fingerprint and technology detection with silent and JSON output for parsing."
+      },
+      {
+        "tool": "nuclei",
+        "args": [
+          "-silent",
+          "-json",
+          "-t",
+          "cves/2019/CVE-2019-25628.yaml"
+        ],
+        "purpose": "Vulnerability validation against candidate hosts",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Vulnerability validation against candidate hosts with silent and JSON output."
+      }
+    ],
+    "fallbacks": [
+      {
+        "tool": "nmap",
+        "args": [
+          "-sV",
+          "-Pn",
+          "-p",
+          "80,443",
+          "--reason"
+        ],
+        "purpose": "Fallback service validation when primary fingerprint is inconclusive",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      }
+    ],
+    "risk_controls": {
+      "max_rate_pps": 100000,
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25627",
+    "strategy": "staged",
+    "steps": [
+      {
+        "tool": "masscan",
+        "args": [
+          "-p80,443",
+          "--rate=100000",
+          "--open-only"
+        ],
+        "purpose": "Fast discovery on CVE-targeted ports",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "CVE-2019-25627 is a local buffer overflow vulnerability in FlexHEX 2.71, which is a local application issue without a remote client-server network attack surface. No network scanning or remote service vulnerability validation is applicable."
+      },
+      {
+        "tool": "httpx",
+        "args": [
+          "-title",
+          "-server",
+          "-tech-detect",
+          "-silent",
+          "-json"
+        ],
+        "purpose": "HTTP service fingerprint and technology detection",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      },
+      {
+        "tool": "nuclei",
+        "args": [
+          "-silent",
+          "-json",
+          "-t",
+          "cves/2019/CVE-2019-25627.yaml"
+        ],
+        "purpose": "Vulnerability validation against candidate hosts",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        }
+      }
+    ],
+    "fallbacks": [
+      {
+        "tool": "nmap",
+        "args": [
+          "-sV",
+          "-Pn",
+          "-p",
+          "80,443",
+          "--reason"
+        ],
+        "purpose": "Fallback service validation when primary fingerprint is inconclusive",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      }
+    ],
+    "risk_controls": {
+      "max_rate_pps": 100000,
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2019-25626",
+    "strategy": "staged",
+    "steps": [
+      {
+        "tool": "masscan",
+        "args": [
+          "-p",
+          "80,443",
+          "--open-only",
+          "--rate=100000"
+        ],
+        "purpose": "Fast discovery on CVE-targeted ports",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "CVE-2019-25626 is a local buffer overflow vulnerability requiring local access; no remote network attack surface exists despite HTTP service presence. Recon steps retained per instructions but note limited remote exploitability."
+      },
+      {
+        "tool": "httpx",
+        "args": [
+          "-silent",
+          "-json",
+          "-title",
+          "-server",
+          "-tech-detect"
+        ],
+        "purpose": "HTTP service fingerprint and technology detection",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        },
+        "notes": "Reordered flags to place silent and json first for cleaner output handling."
+      },
+      {
+        "tool": "nuclei",
+        "args": [
+          "-silent",
+          "-json",
+          "-t",
+          "cves/2019/CVE-2019-25626.yaml"
+        ],
+        "purpose": "Vulnerability validation against candidate hosts",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "No change; flags are optimal for vulnerability validation."
+      }
+    ],
+    "fallbacks": [
+      {
+        "tool": "nmap",
+        "args": [
+          "-sV",
+          "-Pn",
+          "-p",
+          "80,443",
+          "--reason"
+        ],
+        "purpose": "Fallback service validation when primary fingerprint is inconclusive",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      }
+    ],
+    "risk_controls": {
+      "max_rate_pps": 100000,
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2025-41660",
+    "strategy": "staged",
+    "steps": [
+      {
+        "tool": "masscan",
+        "args": [
+          "-p",
+          "80,443",
+          "--open-only",
+          "--rate=100000"
+        ],
+        "purpose": "Fast discovery on CVE-targeted ports",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "CVE-2025-41660 affects CODESYS Control runtime system via HTTP on ports 80 and 443, enabling remote code execution by replacing the boot application. Recon focuses on HTTP service discovery and validation on these ports. Masscan rate limited to 100000 pps as per risk controls. HTTPX args reordered for clarity and silent mode last. Nuclei args reordered to place template path immediately after -t flag. Nmap fallback args reordered for conventional ordering and clarity."
+      },
+      {
+        "tool": "httpx",
+        "args": [
+          "-silent",
+          "-json",
+          "-title",
+          "-server",
+          "-tech-detect"
+        ],
+        "purpose": "HTTP service fingerprint and technology detection",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        },
+        "notes": "HTTP service fingerprint and technology detection with silent and JSON output for parsing."
+      },
+      {
+        "tool": "nuclei",
+        "args": [
+          "-silent",
+          "-json",
+          "-t",
+          "cves/2025/CVE-2025-41660.yaml"
+        ],
+        "purpose": "Vulnerability validation against candidate hosts",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Vulnerability validation against candidate hosts using specific CVE template."
+      }
+    ],
+    "fallbacks": [
+      {
+        "tool": "nmap",
+        "args": [
+          "-sV",
+          "-Pn",
+          "-p",
+          "80,443",
+          "--reason"
+        ],
+        "purpose": "Fallback service validation when primary fingerprint is inconclusive",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      }
+    ],
+    "risk_controls": {
+      "max_rate_pps": 100000,
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2026-4755",
+    "strategy": "staged",
+    "steps": [
+      {
+        "tool": "masscan",
+        "args": [
+          "-p",
+          "80,443",
+          "--open-only",
+          "--rate=100000"
+        ],
+        "purpose": "Fast discovery on CVE-targeted ports",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "CVE-2026-4755 affects Android-ImageMagick7 HTTP services on ports 80 and 443 with a remote command injection vulnerability. Recon focuses on HTTP service discovery and validation with safe flags and ordered args for clarity."
+      },
+      {
+        "tool": "httpx",
+        "args": [
+          "-silent",
+          "-json",
+          "-title",
+          "-server",
+          "-tech-detect"
+        ],
+        "purpose": "HTTP service fingerprint and technology detection",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        },
+        "notes": "HTTP service fingerprint and technology detection with silent and JSON output for parsing."
+      },
+      {
+        "tool": "nuclei",
+        "args": [
+          "-silent",
+          "-json",
+          "-t",
+          "cves/2026/CVE-2026-4755.yaml"
+        ],
+        "purpose": "Vulnerability validation against candidate hosts",
+        "filter": {
+          "port_required": true,
+          "protocol": "http"
+        },
+        "notes": "Vulnerability validation against candidate hosts using specific CVE template."
+      }
+    ],
+    "fallbacks": [
+      {
+        "tool": "nmap",
+        "args": [
+          "-sV",
+          "-Pn",
+          "-p",
+          "80,443",
+          "--reason"
+        ],
+        "purpose": "Fallback service validation when primary fingerprint is inconclusive",
+        "filter": {
+          "port_required": true,
+          "protocol": "http",
+          "requires_banner": true
+        }
+      }
+    ],
+    "risk_controls": {
+      "max_rate_pps": 100000,
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2026-4753",
+    "strategy": "non_network",
+    "reason": "No reliable network-service attack surface detected; skipping port/service recon plan.",
+    "steps": [],
+    "risk_controls": {
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2026-4750",
+    "strategy": "non_network",
+    "reason": "No reliable network-service attack surface detected; skipping port/service recon plan.",
+    "steps": [],
+    "risk_controls": {
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  },
+  {
+    "cve_id": "CVE-2026-33854",
+    "strategy": "non_network",
+    "reason": "No reliable network-service attack surface detected; skipping port/service recon plan.",
+    "steps": [],
+    "risk_controls": {
+      "allowed_tools": [
+        "masscan",
+        "httpx",
+        "nmap",
+        "nuclei"
+      ],
+      "denied_flags": [
+        "--top-ports",
+        "-p-",
+        "-p1-65535"
+      ],
+      "require_argv_mode": true
+    }
+  }
+]

@@ -1,10 +1,11 @@
-# feed-to-pwn (Phase 1: CVE Intel CLI)
+# feed-to-pwn (Phase 1 + Recon Planner Validation)
 
-This repository now contains the Phase 1 CLI that:
+This repository now contains:
 
 - polls the high/critical CVE Atom feed,
 - follows each CVE detail URL,
-- emits normalized recon input JSON for the next Recon Planner stage.
+- emits normalized recon input JSON for the next Recon Planner stage (`cveintel-cli`),
+- generates staged recon plans from intel JSON (`recon-planner`).
 
 ## Build
 
@@ -24,10 +25,36 @@ go build ./...
 go run ./cmd/cveintel --once --feed "https://cvefeed.io/rssfeed/severity/high.atom" --pretty=true
 ```
 
+Dedicated intel CLI entrypoint:
+
+```powershell
+go run ./cmd/cveintel-cli --once --feed "https://cvefeed.io/rssfeed/severity/high.atom" --pretty=true
+```
+
 ## Run continuously (10-minute polling default)
 
 ```powershell
 go run ./cmd/cveintel --feed "https://cvefeed.io/rssfeed/severity/high.atom" --poll-interval=10m
+```
+
+## Recon planner CLI
+
+Read intel file and write plan file:
+
+```powershell
+go run ./cmd/recon-planner --in intel.json --out plan.json --pretty=true
+```
+
+Pipe mode:
+
+```powershell
+go run ./cmd/cveintel-cli --once --pretty=false | go run ./cmd/recon-planner --stdin --pretty=true
+```
+
+Optional LLM refinement:
+
+```powershell
+go run ./cmd/recon-planner --in intel.json --enable-llm --pretty=true
 ```
 
 ## Output schema (per CVE)
