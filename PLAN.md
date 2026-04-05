@@ -2,7 +2,71 @@
 
 Use this file when opening a **new chat** to continue. Do not rely on prior thread context.
 
+Also attach **[AGENTS.md](AGENTS.md)** for build commands, directory map, and invariants. Product scope: **[PRD.md](PRD.md)**.
+
 **Current focus:** richer **`/api/v1/search/ip`** (grouping / rollups on top of `findings`), then **`web/`** UI. Stages A–E are done.
+
+## Current sprint
+
+| Story | Status | Owner note |
+|-------|--------|------------|
+| S1 — Richer `/api/v1/search/ip` (group/summarize `findings` by tool/CVE; coherent JSON for UI) | Next | `internal/api/server.go` + tests |
+| S2 — `web/` read-only dashboard (CVE / plan / findings; consume `/api/v1/*`) | Planned | `web/` |
+| S3 — Hardening spike: document retry/resume gaps; optional follow-up stories | Backlog | `internal/worker/`, `internal/storage/` |
+
+## Epics, stories, acceptance, Definition of Done
+
+**Story template** (copy for new work):
+
+- **Story:** As a lab operator, I can …
+- **Scope:** packages/files allowed
+- **Acceptance:** measurable checks (API response shape, UI behavior, or test names)
+- **Non-goals:** explicit out-of-scope items
+- **DoD:** `go test ./...` green; [Smoke checklist](#smoke-checklist-powershell) where relevant; no secrets in repo
+
+### Epic: Search API
+
+| ID | Story | Acceptance | DoD |
+|----|--------|------------|-----|
+| S1 | Richer `/api/v1/search/ip` | Response documents grouped or summarized `findings` (e.g. by `tool`, `cve_id`) while keeping `services` + `findings` usable for UI; existing callers still work or versioned if breaking | New/updated tests in `internal/api/`; manual `GET` against running server |
+
+### Epic: Web UI
+
+| ID | Story | Acceptance | DoD |
+|----|--------|------------|-----|
+| S2 | Dashboard + search UX | Pages load from `/app/`; data from documented `/api/v1/*` endpoints; no secrets in front-end | Manual browse + no console errors on happy path |
+
+### Epic: Hardening
+
+| ID | Story | Acceptance | DoD |
+|----|--------|------------|-----|
+| S3 | Resumable scan state (when implemented) | Job can resume after restart per documented semantics | Storage + worker tests + smoke job flow |
+| S4 | Retries (when implemented) | Failed step retry policy documented and covered by tests | Tests + log evidence in dry-run or mock |
+
+### Epic: Parser polish (optional)
+
+| ID | Story | Acceptance | DoD |
+|----|--------|------------|-----|
+| P1 | Malformed nmap XML edge cases | Fuzz or fixtures; no panic; logged or skipped | `internal/parser/` tests |
+| P2 | Duplicate-job `findings` semantics | Document unique key behavior (`cve_id` vs composite); migrations if schema changes | `internal/storage/` + parser tests |
+
+## Smoke checklist (PowerShell)
+
+From repo root on Windows:
+
+```powershell
+go test ./...
+go build ./...
+go run ./cmd/server
+```
+
+With server up:
+
+```powershell
+Invoke-WebRequest -Uri http://127.0.0.1:8080/health -UseBasicParsing
+```
+
+Optional: hit one read API you are changing, e.g. `GET /api/v1/stats` or `/api/v1/search/ip?value=...` per `README.md`.
 
 ## Completed stages (historical)
 

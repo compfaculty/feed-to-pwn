@@ -1,0 +1,13 @@
+---
+description: feed-to-pwn repo constraints for AI edits (Go, lab, Windows host)
+alwaysApply: true
+---
+
+# feed-to-pwn — Cursor rules
+
+- **Scope:** Change only what the user’s task requires. No drive-by refactors or unrelated file edits.
+- **Language/style:** Go — match existing patterns in touched packages (`gofmt`, existing error handling and logging).
+- **Windows host:** When suggesting or running **local** shell commands for the user on Windows, use **PowerShell**, not Bash.
+- **Context:** Prefer `@AGENTS.md` and `@PLAN.md` for project facts; do not invent paths or env defaults contradicting `README.md`.
+- **Secrets:** Never commit real API keys or `.env` contents; use placeholders and `.env.example`.
+- **Assumptions:** Isolated authorized lab; HTTP API is read/search oriented unless a story adds behavior.
