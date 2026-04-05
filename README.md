@@ -1,11 +1,16 @@
-# feed-to-pwn (Phase 1 + Recon Planner Validation)
+# feed-to-pwn (server-only)
 
-This repository now contains:
+**Continued work:** see [PLAN.md](PLAN.md) for completed stages, file map, and **next implementation phases** (parsers, storage, API, UI).
+
+This repository now contains a **single long-running server** (`cmd/server`) that:
 
 - polls the high/critical CVE Atom feed,
-- follows each CVE detail URL,
-- emits normalized recon input JSON for the next Recon Planner stage (`cveintel-cli`),
-- generates staged recon plans from intel JSON (`recon-planner`).
+- follows each CVE detail URL and enriches intel,
+- builds staged recon plans (optionally refined via OpenAI),
+- runs recon tools (`masscan`, `httpx`, `nmap`, `nuclei`) against a targets file,
+- persists intel, plans, scan jobs/events, and host service cache in SQLite.
+
+Tools (`masscan`, `httpx`, `nmap`, `nuclei`) must be on `PATH` for real execution.
 
 ## Build
 
@@ -15,47 +20,53 @@ go build ./...
 
 ## Secrets (.env)
 
-- The CLI auto-loads `.env` at startup.
+- The server auto-loads `.env` at startup.
 - Use `.env.example` as template, then place real secrets in `.env`.
 - Existing OS environment variables take precedence over `.env`.
 
-## Run once
+## Backend service (`cmd/server`)
+
+Long-running HTTP API with SQLite persistence, feed polling, plan builds, and scan jobs that call `executor.ExecutePlan`. Optional `./web/` static UI is mounted under `/app/` when that directory exists.
 
 ```powershell
-go run ./cmd/cveintel --once --feed "https://cvefeed.io/rssfeed/severity/high.atom" --pretty=true
+go run ./cmd/server
 ```
 
-Dedicated intel CLI entrypoint:
+Loads `.env` first, then optional `ENV_FILE` if set to another path. Core environment variables:
 
-```powershell
-go run ./cmd/cveintel-cli --once --feed "https://cvefeed.io/rssfeed/severity/high.atom" --pretty=true
-```
+| Variable | Default | Role |
+|----------|---------|------|
+| `LISTEN` | `:8080` | HTTP listen address |
+| `DB_PATH` | `feed-to-pwn.db` | SQLite file path |
+| `FEED_URL` | high Atom URL | Feed for background sync |
+| `POLL_INTERVAL` | `10m` | Feed poll ticker |
+| `HTTP_TIMEOUT` | `20s` | Feed HTTP client timeout |
+| `TARGETS_PATH` | `targets.txt` | Default targets file for scan jobs |
+| `ENABLE_LLM` | off | Set `true` / `1` for OpenAI refinement (`OPENAI_API_KEY`) |
+| `LLM_TIMEOUT` | `25s` | Per-CVE planner timeout when LLM enabled |
+| `HOST_CACHE_TTL` | `48h` | Per-`(ip,port)` httpx/masscan reuse window |
+| `SCAN_CONCURRENCY` | auto | Auto-tuned executor batch concurrency (env value ignored). Derived from `runtime.NumCPU()` on startup. |
+| `SCAN_JOB_WORKERS` | auto | Auto-tuned scan job workers (env value ignored). Derived from `runtime.NumCPU()` on startup. |
+| `RATE_LIMIT_PPS` | `0` | Optional masscan rate cap |
+| `BATCH_SIZE` | `1000` | Targets per batch list file |
+| `ARTIFACT_DIR` | (empty) | Per-CVE artifact dirs for executor |
+| `WEB_DIR` | `web` | Static files directory checked at startup |
 
-## Run continuously (10-minute polling default)
+Smoke: `GET http://127.0.0.1:8080/health`.
 
-```powershell
-go run ./cmd/cveintel --feed "https://cvefeed.io/rssfeed/severity/high.atom" --poll-interval=10m
-```
+Scan workflow (fully automatic; no HTTP triggers):
 
-## Recon planner CLI
+- The server **polls FEED_URL on a timer** and upserts intel + plans (fingerprint hints from the feed).
+- When a **staged plan changes**, the server **automatically creates and enqueues** a scan job for the changed CVE IDs (uses `TARGETS_PATH`).
+- The server runs a **durable dispatcher**: it periodically loads `pending` scan jobs from SQLite and enqueues them (survives restarts / temporary queue saturation).
+- **HTTP API is read/search only** (below); there is no manual poll or manual scan enqueue.
 
-Read intel file and write plan file:
+**Search / read API (examples)**
 
-```powershell
-go run ./cmd/recon-planner --in intel.json --out plan.json --pretty=true
-```
-
-Pipe mode:
-
-```powershell
-go run ./cmd/cveintel-cli --once --pretty=false | go run ./cmd/recon-planner --stdin --pretty=true
-```
-
-Optional LLM refinement:
-
-```powershell
-go run ./cmd/recon-planner --in intel.json --enable-llm --pretty=true
-```
+- `GET /health`, `GET /api/v1/stats`
+- `GET /api/v1/cves`, `GET /api/v1/cves/{id}`, `GET /api/v1/plans/{cve_id}`
+- `GET /api/v1/search/cve?value=CVE-...`, `GET /api/v1/search/ip?value=...` (services + findings)
+- `GET /api/v1/findings?ip=...` or `?cve_id=...`, `GET /api/v1/cves/{id}/findings`
 
 ## Output schema (per CVE)
 
@@ -84,5 +95,5 @@ go run ./cmd/recon-planner --in intel.json --enable-llm --pretty=true
   - vulnerability type classification
   - reference URL cleanup
 
-This is intentionally isolated as a standalone Phase 1 deliverable so intel quality can be tuned before planner/executor implementation.
+Intel and planner stages are isolated so extraction quality can be tuned before correlator/storage work.
 
