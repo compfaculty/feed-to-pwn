@@ -68,7 +68,7 @@
   }
 
   async function renderHome() {
-    app.innerHTML = '<h1>status</h1><p class="muted">loading…</p>';
+    app.innerHTML = '<h1>dashboard</h1><p class="muted">loading…</p>';
     let healthEl = '';
     try {
       const h = await fetchJSON('/health');
@@ -148,7 +148,25 @@
     } catch (e) {
       statsEl = '<div class="err-box">stats / jobs: ' + esc(e.message) + '</div>';
     }
-    app.innerHTML = '<h1>status</h1>' + healthEl + '<div class="panel">' + statsEl + '</div>';
+    const cveJump =
+      '<h2>open CVE</h2>' +
+      '<div class="row-tools">' +
+      '<input type="text" id="cve-goto" placeholder="CVE-2024-0001" aria-label="CVE id" />' +
+      '<button type="button" class="primary" id="cve-goto-btn">go</button>' +
+      '</div>';
+    app.innerHTML =
+      '<h1>dashboard</h1>' + healthEl + cveJump + '<div class="panel">' + statsEl + '</div>';
+    const cveInp = document.getElementById('cve-goto');
+    const cveBtn = document.getElementById('cve-goto-btn');
+    function cveGoto() {
+      const id = cveInp.value.trim();
+      if (!id) return;
+      location.hash = '#/cve/' + encodeURIComponent(id);
+    }
+    cveBtn.onclick = cveGoto;
+    cveInp.onkeydown = function (ev) {
+      if (ev.key === 'Enter') cveGoto();
+    };
   }
 
   async function renderCVEs() {
@@ -298,6 +316,104 @@
     } catch (e) {
       return String(t);
     }
+  }
+
+  function severityCell(it) {
+    const sev = (it.severity || '').toLowerCase();
+    const hi = sev === 'high' || sev === 'critical';
+    return hi
+      ? ' <span class="badge ' + esc(sev) + '">' + esc(it.severity) + '</span>'
+      : esc(it.severity || '');
+  }
+
+  function evidenceBlock(it) {
+    let ev = '';
+    try {
+      ev =
+        typeof it.evidence === 'object' && it.evidence !== null
+          ? JSON.stringify(it.evidence, null, 2)
+          : String(it.evidence || '');
+    } catch (e) {
+      ev = String(it.evidence);
+    }
+    return (
+      '<tr class="evidence-row"><td colspan="5"><details><summary class="muted">evidence</summary><pre class="json">' +
+      esc(ev) +
+      '</pre></details></td></tr>'
+    );
+  }
+
+  function ipGroupedFindingRows(it) {
+    return (
+      '<tr><td>' +
+      severityCell(it) +
+      '</td><td>' +
+      esc(it.target || '') +
+      '</td><td>' +
+      esc(it.template_id || '') +
+      '</td><td>' +
+      esc(it.matcher_name || '') +
+      '</td><td class="muted">' +
+      esc(fmtTime(it.created_at)) +
+      '</td></tr>' +
+      evidenceBlock(it)
+    );
+  }
+
+  function isFindingsGroupedEmpty(fg) {
+    if (fg == null || typeof fg !== 'object' || Array.isArray(fg)) return true;
+    const tools = Object.keys(fg);
+    for (let ti = 0; ti < tools.length; ti++) {
+      const byCve = fg[tools[ti]];
+      if (byCve == null || typeof byCve !== 'object' || Array.isArray(byCve)) continue;
+      const cves = Object.keys(byCve);
+      for (let ci = 0; ci < cves.length; ci++) {
+        const list = byCve[cves[ci]];
+        if (Array.isArray(list) && list.length > 0) return false;
+      }
+    }
+    return true;
+  }
+
+  function renderFindingsGroupedHTML(fg) {
+    const tools = Object.keys(fg).sort();
+    const parts = [];
+    for (let ti = 0; ti < tools.length; ti++) {
+      const tool = tools[ti];
+      const byCve = fg[tool];
+      if (byCve == null || typeof byCve !== 'object' || Array.isArray(byCve)) continue;
+      const cves = Object.keys(byCve).sort();
+      const inner = [];
+      let toolCount = 0;
+      for (let ci = 0; ci < cves.length; ci++) {
+        const cve = cves[ci];
+        const list = byCve[cve];
+        if (!Array.isArray(list) || list.length === 0) continue;
+        toolCount += list.length;
+        const rows = list.map(ipGroupedFindingRows).join('');
+        inner.push(
+          '<details class="group-cve"><summary>' +
+            esc(cve) +
+            ' <span class="muted">(' +
+            list.length +
+            ')</span></summary><div class="table-wrap"><table><thead><tr><th>sev</th><th>target</th><th>template</th><th>matcher</th><th>created</th></tr></thead><tbody>' +
+            rows +
+            '</tbody></table></div></details>'
+        );
+      }
+      if (inner.length === 0) continue;
+      parts.push(
+        '<details class="group-tool" open><summary>' +
+          esc(tool) +
+          ' <span class="muted">(' +
+          toolCount +
+          ')</span></summary><div class="group-cve-stack">' +
+          inner.join('') +
+          '</div></details>'
+      );
+    }
+    if (parts.length === 0) return '';
+    return '<div class="findings-grouped">' + parts.join('') + '</div>';
   }
 
   async function renderCVE(id) {
@@ -454,6 +570,8 @@
         );
         const svcs = data.services || [];
         const findings = data.findings || [];
+        const fg = data.findings_grouped;
+        const groupedEmpty = isFindingsGroupedEmpty(fg);
         const svcRows = svcs
           .map(function (r) {
             return (
@@ -473,24 +591,50 @@
           .join("");
         const fRows = findings
           .map(function (it) {
-            const sev = (it.severity || "").toLowerCase();
-            const hi = sev === "high" || sev === "critical";
-            const badge = hi
-              ? ' <span class="badge ' + esc(sev) + '">' + esc(it.severity) + "</span>"
-              : esc(it.severity || "");
             return (
               "<tr><td>" +
-      esc(it.cve_id) +
-      "</td><td>" +
-      esc(it.tool) +
-      "</td><td>" +
-      badge +
-      "</td><td>" +
-      esc(it.target || "") +
-      "</td></tr>"
+              esc(it.cve_id) +
+              "</td><td>" +
+              esc(it.tool) +
+              "</td><td>" +
+              severityCell(it) +
+              "</td><td>" +
+              esc(it.target || "") +
+              "</td></tr>"
             );
           })
           .join("");
+        const flatTable =
+          '<div class="table-wrap"><table><thead><tr><th>cve</th><th>tool</th><th>sev</th><th>target</th></tr></thead><tbody>' +
+          (fRows || '<tr><td colspan="4" class="empty">none</td></tr>') +
+          "</tbody></table></div>";
+        let findingsSection = "";
+        if (!groupedEmpty) {
+          findingsSection +=
+            '<h2>findings (by tool / CVE)</h2>' +
+            '<div class="panel findings-grouped-panel">' +
+            renderFindingsGroupedHTML(fg) +
+            "</div>";
+        }
+        if (findings.length > 0) {
+          if (groupedEmpty) {
+            findingsSection += '<h2>findings</h2>' + flatTable;
+          } else {
+            findingsSection +=
+              '<details class="flat-findings-wrap">' +
+              '<summary class="muted">flat list (' +
+              findings.length +
+              ")</summary>" +
+              flatTable +
+              "</details>";
+          }
+        } else if (groupedEmpty) {
+          findingsSection +=
+            '<h2>findings</h2>' +
+            '<div class="table-wrap"><table><thead><tr><th>cve</th><th>tool</th><th>sev</th><th>target</th></tr></thead><tbody>' +
+            '<tr><td colspan="4" class="empty">none</td></tr>' +
+            "</tbody></table></div>";
+        }
         out.innerHTML =
           '<p class="muted">host ' +
           esc(data.ip || v) +
@@ -499,10 +643,7 @@
           '<div class="table-wrap"><table><thead><tr><th>ip</th><th>port</th><th>proto</th><th>title/server</th><th>cache</th></tr></thead><tbody>' +
           (svcRows || '<tr><td colspan="5" class="empty">none</td></tr>') +
           "</tbody></table></div>" +
-          '<h2>findings</h2>' +
-          '<div class="table-wrap"><table><thead><tr><th>cve</th><th>tool</th><th>sev</th><th>target</th></tr></thead><tbody>' +
-          (fRows || '<tr><td colspan="4" class="empty">none</td></tr>') +
-          "</tbody></table></div>";
+          findingsSection;
       } catch (e) {
         out.innerHTML = '<div class="err-box">' + esc(e.message) + "</div>";
       }
