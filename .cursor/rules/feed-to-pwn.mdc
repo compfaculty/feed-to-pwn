@@ -11,3 +11,4 @@ alwaysApply: true
 - **Context:** Prefer `@AGENTS.md` and `@PLAN.md` for project facts; do not invent paths or env defaults contradicting `README.md`.
 - **Secrets:** Never commit real API keys or `.env` contents; use placeholders and `.env.example`.
 - **Assumptions:** Isolated authorized lab; HTTP API is read/search oriented unless a story adds behavior.
+- **Git commits:** Never add `Made-with: Cursor` (or similar) to commit messages. Prefer plain conventional messages only.
