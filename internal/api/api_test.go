@@ -159,3 +159,77 @@ func TestHostsAndScanJobs(t *testing.T) {
 		t.Fatalf("want 1 job, got %d", len(jitems))
 	}
 }
+
+func TestSearchIPFindingsGrouped(t *testing.T) {
+	ctx := context.Background()
+	db, err := storage.Open(ctx, t.TempDir()+"/searchip.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	st := storage.New(db)
+
+	const ip = "10.0.0.50"
+	seed := []storage.Finding{
+		{JobID: "sj1", CVEID: "CVE-2099-0001", IP: ip, Port: 443, Target: "https://" + ip, Tool: "nuclei", Evidence: json.RawMessage(`{}`)},
+		{JobID: "sj2", CVEID: "CVE-2099-0001", IP: ip, Port: 80, Target: "http://" + ip, Tool: "nuclei", Evidence: json.RawMessage(`{}`)},
+		{JobID: "sj3", CVEID: "CVE-2099-0002", IP: ip, Port: 443, Target: "https://" + ip, Tool: "httpx", Evidence: json.RawMessage(`{}`)},
+	}
+	for _, f := range seed {
+		if err := st.UpsertFinding(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	s := &Server{Store: st, HostTTL: time.Hour}
+	ts := httptest.NewServer(s.NewMux())
+	defer ts.Close()
+
+	res, err := http.Get(ts.URL + "/api/v1/search/ip?value=" + ip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("status %d", res.StatusCode)
+	}
+	var parsed map[string]any
+	if err := json.NewDecoder(res.Body).Decode(&parsed); err != nil {
+		t.Fatal(err)
+	}
+	findings, _ := parsed["findings"].([]any)
+	if len(findings) != 3 {
+		t.Fatalf("findings: want 3 items, got %d", len(findings))
+	}
+	fg, ok := parsed["findings_grouped"].(map[string]any)
+	if !ok || fg == nil {
+		t.Fatalf("missing findings_grouped object: %#v", parsed["findings_grouped"])
+	}
+	nuclei, ok := fg["nuclei"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing nuclei group: %#v", fg)
+	}
+	n1, _ := nuclei["CVE-2099-0001"].([]any)
+	if len(n1) != 2 {
+		t.Fatalf("nuclei/CVE-2099-0001: want 2, got %d", len(n1))
+	}
+	hx, ok := fg["httpx"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing httpx group: %#v", fg)
+	}
+	h2, _ := hx["CVE-2099-0002"].([]any)
+	if len(h2) != 1 {
+		t.Fatalf("httpx/CVE-2099-0002: want 1, got %d", len(h2))
+	}
+	var nested int
+	for _, tv := range fg {
+		byCVE, _ := tv.(map[string]any)
+		for _, arr := range byCVE {
+			list, _ := arr.([]any)
+			nested += len(list)
+		}
+	}
+	if nested != 3 {
+		t.Fatalf("nested count: want 3, got %d", nested)
+	}
+}

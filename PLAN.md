@@ -4,14 +4,14 @@ Use this file when opening a **new chat** to continue. Do not rely on prior thre
 
 Also attach **[AGENTS.md](AGENTS.md)** for build commands, directory map, and invariants. Product scope: **[PRD.md](PRD.md)**.
 
-**Current focus:** richer **`/api/v1/search/ip`** (grouping / rollups on top of `findings`), then **`web/`** UI. Stages A–E are done.
+**Current focus:** **`web/`** UI (S2). Stages A–E are done; S1 search/ip grouping is delivered.
 
 ## Current sprint
 
 | Story | Status | Owner note |
 |-------|--------|------------|
-| S1 — Richer `/api/v1/search/ip` (group/summarize `findings` by tool/CVE; coherent JSON for UI) | Next | `internal/api/server.go` + tests |
-| S2 — `web/` read-only dashboard (CVE / plan / findings; consume `/api/v1/*`) | Planned | `web/` |
+| S1 — Richer `/api/v1/search/ip` (group/summarize `findings` by tool/CVE; coherent JSON for UI) | Done | `findings_grouped` nested by tool → `cve_id`; `internal/api/grouping.go`, `server.go`, `api_test.go` |
+| S2 — `web/` read-only dashboard (CVE / plan / findings; consume `/api/v1/*`) | Next | `web/` |
 | S3 — Hardening spike: document retry/resume gaps; optional follow-up stories | Backlog | `internal/worker/`, `internal/storage/` |
 
 ## Epics, stories, acceptance, Definition of Done
@@ -148,7 +148,7 @@ go run ./cmd/server
 
 ## Next stages (after Stage E)
 
-1. **Richer `/api/v1/search/ip`** — Group or summarize `findings` by `tool` / CVE, optional timelines; keep `services` + `findings` JSON coherent for UI (`internal/api/server.go`).
+1. ~~**Richer `/api/v1/search/ip`**~~ — **Done:** response includes `findings_grouped` (tool → `cve_id` → findings); flat `findings` unchanged (`internal/api/`).
 2. **`web/` UI** — Vanilla JS (or other) consuming `/api/v1/*` (Stage D may already mount static files; evolve UI here).
 3. **Hardening** — Resumable scan state, retries, optional PostgreSQL adapter, API auth if exposed, stricter DOM intel in `cveintel` stage.
 4. **Parser polish (optional)** — Malformed nmap XML edge cases, duplicate-job `findings` semantics (unique key does not include `cve_id`).

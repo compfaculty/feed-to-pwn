@@ -164,7 +164,13 @@ func (s *Server) handleSearchIP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	findings, _ := s.Store.ListFindingsByIP(r.Context(), host, 200, 0)
-	writeJSON(w, http.StatusOK, map[string]any{"ip": host, "services": rows, "findings": findings})
+	grouped := groupFindingsByToolAndCVE(findings)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ip":                 host,
+		"services":           rows,
+		"findings":           findings,
+		"findings_grouped": grouped,
+	})
 }
 
 func (s *Server) handleFindings(w http.ResponseWriter, r *http.Request) {
