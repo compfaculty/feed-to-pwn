@@ -18,7 +18,14 @@ func TestListProcessedHostSummaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := st.UpsertFinding(ctx, Finding{
-		JobID: "j", CVEID: "CVE-1", IP: "10.1.1.1", Tool: "n",
+		JobID: "j", CVEID: "CVE-1", Kind: "confirmed", IP: "10.1.1.1", Tool: "nuclei",
+		Evidence: json.RawMessage(`{}`),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Recon rows must not appear in host directory CVE column.
+	if err := st.UpsertFinding(ctx, Finding{
+		JobID: "j2", CVEID: "CVE-9999", Kind: "context", IP: "10.1.1.1", Tool: "httpx",
 		Evidence: json.RawMessage(`{}`),
 	}); err != nil {
 		t.Fatal(err)
@@ -29,5 +36,8 @@ func TestListProcessedHostSummaries(t *testing.T) {
 	}
 	if total != 1 || len(out) != 1 {
 		t.Fatalf("total=%d len=%d", total, len(out))
+	}
+	if out[0].CVEIDs != "CVE-1" {
+		t.Fatalf("cve_ids: want confirmed-only CVE-1, got %q", out[0].CVEIDs)
 	}
 }

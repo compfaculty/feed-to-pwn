@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -48,6 +50,7 @@ func TestFindingsEndpoints(t *testing.T) {
 	if err := st.UpsertFinding(ctx, storage.Finding{
 		JobID:      "job1",
 		CVEID:      "CVE-2099-0001",
+		Kind:       "confirmed",
 		IP:         "10.0.0.1",
 		Port:       443,
 		Target:     "https://10.0.0.1",
@@ -107,6 +110,7 @@ func TestHostsAndScanJobs(t *testing.T) {
 	if err := st.UpsertFinding(ctx, storage.Finding{
 		JobID:      "jobz",
 		CVEID:      "CVE-2099-0002",
+		Kind:       "confirmed",
 		IP:         "10.0.0.2",
 		Port:       443,
 		Target:     "https://10.0.0.2",
@@ -171,9 +175,9 @@ func TestSearchIPFindingsGrouped(t *testing.T) {
 
 	const ip = "10.0.0.50"
 	seed := []storage.Finding{
-		{JobID: "sj1", CVEID: "CVE-2099-0001", IP: ip, Port: 443, Target: "https://" + ip, Tool: "nuclei", Evidence: json.RawMessage(`{}`)},
-		{JobID: "sj2", CVEID: "CVE-2099-0001", IP: ip, Port: 80, Target: "http://" + ip, Tool: "nuclei", Evidence: json.RawMessage(`{}`)},
-		{JobID: "sj3", CVEID: "CVE-2099-0002", IP: ip, Port: 443, Target: "https://" + ip, Tool: "httpx", Evidence: json.RawMessage(`{}`)},
+		{JobID: "sj1", CVEID: "CVE-2099-0001", Kind: "confirmed", IP: ip, Port: 443, Target: "https://" + ip, Tool: "nuclei", Evidence: json.RawMessage(`{}`)},
+		{JobID: "sj2", CVEID: "CVE-2099-0001", Kind: "confirmed", IP: ip, Port: 80, Target: "http://" + ip, Tool: "nuclei", Evidence: json.RawMessage(`{}`)},
+		{JobID: "sj3", CVEID: "CVE-2099-0002", Kind: "context", IP: ip, Port: 443, Target: "https://" + ip, Tool: "httpx", Evidence: json.RawMessage(`{}`)},
 	}
 	for _, f := range seed {
 		if err := st.UpsertFinding(ctx, f); err != nil {
@@ -198,8 +202,8 @@ func TestSearchIPFindingsGrouped(t *testing.T) {
 		t.Fatal(err)
 	}
 	findings, _ := parsed["findings"].([]any)
-	if len(findings) != 3 {
-		t.Fatalf("findings: want 3 items, got %d", len(findings))
+	if len(findings) != 2 {
+		t.Fatalf("findings (confirmed): want 2 items, got %d", len(findings))
 	}
 	fg, ok := parsed["findings_grouped"].(map[string]any)
 	if !ok || fg == nil {
@@ -213,14 +217,6 @@ func TestSearchIPFindingsGrouped(t *testing.T) {
 	if len(n1) != 2 {
 		t.Fatalf("nuclei/CVE-2099-0001: want 2, got %d", len(n1))
 	}
-	hx, ok := fg["httpx"].(map[string]any)
-	if !ok {
-		t.Fatalf("missing httpx group: %#v", fg)
-	}
-	h2, _ := hx["CVE-2099-0002"].([]any)
-	if len(h2) != 1 {
-		t.Fatalf("httpx/CVE-2099-0002: want 1, got %d", len(h2))
-	}
 	var nested int
 	for _, tv := range fg {
 		byCVE, _ := tv.(map[string]any)
@@ -229,7 +225,90 @@ func TestSearchIPFindingsGrouped(t *testing.T) {
 			nested += len(list)
 		}
 	}
-	if nested != 3 {
-		t.Fatalf("nested count: want 3, got %d", nested)
+	if nested != 2 {
+		t.Fatalf("nested count: want 2, got %d", nested)
+	}
+	cg, ok := parsed["context_grouped"].(map[string]any)
+	if !ok || cg == nil {
+		t.Fatalf("missing context_grouped object: %#v", parsed["context_grouped"])
+	}
+	hx, ok := cg["httpx"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing context httpx group: %#v", cg)
+	}
+	h2, _ := hx["CVE-2099-0002"].([]any)
+	if len(h2) != 1 {
+		t.Fatalf("context httpx/CVE-2099-0002: want 1, got %d", len(h2))
+	}
+	cc, _ := parsed["cves_confirmed"].([]any)
+	if len(cc) != 1 {
+		t.Fatalf("cves_confirmed: want 1 entry, got %#v", cc)
+	}
+	if s, _ := cc[0].(string); s != "CVE-2099-0001" {
+		t.Fatalf("cves_confirmed[0]: want CVE-2099-0001, got %q", s)
+	}
+}
+
+func TestRootPathWithoutWebMountIsNotFound(t *testing.T) {
+	ctx := context.Background()
+	db, err := storage.Open(ctx, t.TempDir()+"/a.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	st := storage.New(db)
+
+	s := &Server{Store: st, HostTTL: time.Hour}
+	ts := httptest.NewServer(s.NewMux())
+	defer ts.Close()
+
+	res, err := http.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("status %d, want %d", res.StatusCode, http.StatusNotFound)
+	}
+}
+
+func TestRootPathWithWebMountRedirectsToApp(t *testing.T) {
+	ctx := context.Background()
+	db, err := storage.Open(ctx, t.TempDir()+"/a.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	st := storage.New(db)
+
+	webDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(webDir, "index.html"), []byte("ok"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{
+		Store:      st,
+		HostTTL:    time.Hour,
+		WebFS:      http.FileServer(http.Dir(webDir)),
+		WebMountOK: true,
+	}
+	ts := httptest.NewServer(s.NewMux())
+	defer ts.Close()
+
+	client := &http.Client{
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	res, err := client.Get(ts.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusFound {
+		t.Fatalf("status %d, want %d", res.StatusCode, http.StatusFound)
+	}
+	if got := res.Header.Get("Location"); got != "/app/" {
+		t.Fatalf("location %q, want %q", got, "/app/")
 	}
 }

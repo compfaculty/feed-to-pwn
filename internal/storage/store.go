@@ -226,7 +226,7 @@ func nullStr(s string) any {
 	return s
 }
 
-// ProcessedHostSummary aggregates host_services (and finding CVE IDs) per IP for directory UIs.
+// ProcessedHostSummary aggregates host_services (and confirmed CVE IDs) per IP for directory UIs.
 type ProcessedHostSummary struct {
 	IP           string `json:"ip"`
 	ServiceCount int    `json:"service_count"`
@@ -234,8 +234,10 @@ type ProcessedHostSummary struct {
 	Services     string `json:"services"` // port/proto pairs, e.g. "80/tcp, 443/tcp"
 	Title        string `json:"title,omitempty"`
 	Banner       string `json:"banner,omitempty"` // http "Server" / fingerprint-style field
-	CVEIDs       string `json:"cve_ids,omitempty"`
-	LastScanAt   string `json:"last_scan_at"`
+	// CVEIDs lists distinct CVEs from confirmed findings only.
+	// Context-only recon signals must not inflate confirmed vulnerability identity.
+	CVEIDs     string `json:"cve_ids,omitempty"`
+	LastScanAt string `json:"last_scan_at"`
 }
 
 // ListProcessedHostSummaries returns one row per distinct IP in host_services, newest activity first.
@@ -262,7 +264,7 @@ func (s *Store) ListProcessedHostSummaries(ctx context.Context, limit, offset in
 			group_concat(CAST(h.port AS TEXT) || '/' || COALESCE(NULLIF(TRIM(h.proto),''), 'tcp'), ', ') AS services,
 			MAX(NULLIF(TRIM(h.title), '')) AS title,
 			MAX(NULLIF(TRIM(h.server), '')) AS banner,
-			(SELECT group_concat(c, ', ') FROM (SELECT DISTINCT cve_id AS c FROM findings f WHERE f.ip = h.ip)) AS cve_ids
+			(SELECT group_concat(c, ', ') FROM (SELECT DISTINCT cve_id AS c FROM findings f WHERE f.ip = h.ip AND lower(trim(COALESCE(f.kind,''))) = 'confirmed')) AS cve_ids
 		FROM host_services h
 		GROUP BY h.ip
 		ORDER BY MAX(h.last_scan_at) DESC
@@ -373,13 +375,14 @@ func (s *Store) GetFreshPorts(ctx context.Context, ip string, ports []int, ttl t
 // --- scan_jobs ---
 
 type ScanJob struct {
-	ID         string     `json:"id"`
-	Status     string     `json:"status"`
-	ConfigJSON string     `json:"config_json,omitempty"`
-	Error      string     `json:"error,omitempty"`
-	CreatedAt  time.Time  `json:"created_at"`
-	StartedAt  *time.Time `json:"started_at,omitempty"`
-	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	ID           string     `json:"id"`
+	Status       string     `json:"status"`
+	AttemptCount int        `json:"attempt_count"`
+	ConfigJSON   string     `json:"config_json,omitempty"`
+	Error        string     `json:"error,omitempty"`
+	CreatedAt    time.Time  `json:"created_at"`
+	StartedAt    *time.Time `json:"started_at,omitempty"`
+	FinishedAt   *time.Time `json:"finished_at,omitempty"`
 }
 
 func (s *Store) CreateScanJob(ctx context.Context, id, status, configJSON string) (err error) {
@@ -417,7 +420,7 @@ func (s *Store) ListScanJobsByStatus(ctx context.Context, status string, limit i
 		limit = 100
 	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, status, COALESCE(config_json,''), COALESCE(error,''), created_at, COALESCE(started_at,''), COALESCE(finished_at,'')
+		SELECT id, status, COALESCE(attempt_count,0), COALESCE(config_json,''), COALESCE(error,''), created_at, COALESCE(started_at,''), COALESCE(finished_at,'')
 		FROM scan_jobs
 		WHERE status=?
 		ORDER BY created_at ASC
@@ -430,7 +433,7 @@ func (s *Store) ListScanJobsByStatus(ctx context.Context, status string, limit i
 	for rows.Next() {
 		var j ScanJob
 		var created, started, finished string
-		if err = rows.Scan(&j.ID, &j.Status, &j.ConfigJSON, &j.Error, &created, &started, &finished); err != nil {
+		if err = rows.Scan(&j.ID, &j.Status, &j.AttemptCount, &j.ConfigJSON, &j.Error, &created, &started, &finished); err != nil {
 			return nil, err
 		}
 		j.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
@@ -470,7 +473,7 @@ func (s *Store) ListScanJobsRecent(ctx context.Context, limit int) (out []ScanJo
 		limit = 50
 	}
 	rows, err2 := s.db.QueryContext(ctx, `
-		SELECT id, status, COALESCE(config_json,''), COALESCE(error,''), created_at, COALESCE(started_at,''), COALESCE(finished_at,'')
+		SELECT id, status, COALESCE(attempt_count,0), COALESCE(config_json,''), COALESCE(error,''), created_at, COALESCE(started_at,''), COALESCE(finished_at,'')
 		FROM scan_jobs
 		ORDER BY created_at DESC
 		LIMIT ?
@@ -482,7 +485,7 @@ func (s *Store) ListScanJobsRecent(ctx context.Context, limit int) (out []ScanJo
 	for rows.Next() {
 		var j ScanJob
 		var created, started, finished string
-		if err = rows.Scan(&j.ID, &j.Status, &j.ConfigJSON, &j.Error, &created, &started, &finished); err != nil {
+		if err = rows.Scan(&j.ID, &j.Status, &j.AttemptCount, &j.ConfigJSON, &j.Error, &created, &started, &finished); err != nil {
 			return nil, err
 		}
 		j.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
@@ -538,8 +541,8 @@ func (s *Store) GetScanJob(ctx context.Context, id string) (job *ScanJob, err er
 	var cfg, errS sql.NullString
 	var ca, stAt, finAt sql.NullString
 	err = s.db.QueryRowContext(ctx, `
-		SELECT id, status, config_json, error, created_at, started_at, finished_at FROM scan_jobs WHERE id=?`, id,
-	).Scan(&j.ID, &j.Status, &cfg, &errS, &ca, &stAt, &finAt)
+		SELECT id, status, COALESCE(attempt_count,0), config_json, error, created_at, started_at, finished_at FROM scan_jobs WHERE id=?`, id,
+	).Scan(&j.ID, &j.Status, &j.AttemptCount, &cfg, &errS, &ca, &stAt, &finAt)
 	if err != nil {
 		return nil, err
 	}
@@ -565,6 +568,60 @@ func (s *Store) GetScanJob(ctx context.Context, id string) (job *ScanJob, err er
 	}
 	job = &j
 	return job, nil
+}
+
+// MarkScanJobRunning atomically transitions a queued/pending job to running and increments attempt_count.
+func (s *Store) MarkScanJobRunning(ctx context.Context, id string, started time.Time) (ok bool, attemptCount int, err error) {
+	defer func() {
+		s.trace("MarkScanJobRunning", err, "job_id", id, "transitioned", ok, "attempt_count", attemptCount)
+	}()
+	ts := started.UTC().Format(time.RFC3339Nano)
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE scan_jobs
+		SET status='running', started_at=?, finished_at=NULL, error=NULL, attempt_count=COALESCE(attempt_count,0)+1
+		WHERE id=? AND status IN ('queued','pending')
+	`, ts, id)
+	if err != nil {
+		return false, 0, err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return false, 0, nil
+	}
+	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(attempt_count,0) FROM scan_jobs WHERE id=?`, id).Scan(&attemptCount); err != nil {
+		return false, 0, err
+	}
+	return true, attemptCount, nil
+}
+
+// MarkScanJobRetryable sets a running/failed job back to pending for dispatcher pickup.
+func (s *Store) MarkScanJobRetryable(ctx context.Context, id, errMsg string) (ok bool, err error) {
+	defer func() { s.trace("MarkScanJobRetryable", err, "job_id", id, "transitioned", ok) }()
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE scan_jobs
+		SET status='pending', error=?, finished_at=NULL
+		WHERE id=? AND status IN ('running','failed')
+	`, nullStr(strings.TrimSpace(errMsg)), id)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// RequeueRunningScanJobs marks previously running jobs as pending so they can resume after restart.
+func (s *Store) RequeueRunningScanJobs(ctx context.Context) (count int, err error) {
+	defer func() { s.trace("RequeueRunningScanJobs", err, "count", count) }()
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE scan_jobs
+		SET status='pending', error=COALESCE(error,'') || CASE WHEN COALESCE(error,'')='' THEN '' ELSE ' | ' END || 'resumed_after_restart'
+		WHERE status='running'
+	`)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
 }
 
 func (s *Store) AppendScanEvent(ctx context.Context, jobID string, event any) (err error) {
@@ -633,6 +690,7 @@ type Finding struct {
 	ID          int64           `json:"id"`
 	JobID       string          `json:"job_id"`
 	CVEID       string          `json:"cve_id"`
+	Kind        string          `json:"kind"`
 	IP          string          `json:"ip,omitempty"`
 	Port        int             `json:"port,omitempty"`
 	Target      string          `json:"target,omitempty"`
@@ -659,13 +717,22 @@ func (s *Store) UpsertFinding(ctx context.Context, f Finding) (err error) {
 	if tool == "" {
 		tool = "nuclei"
 	}
+	kind := normalizeFindingKind(f.Kind)
 	now := time.Now().UTC().Format(time.RFC3339Nano)
+	_, err = s.db.ExecContext(ctx, `
+		INSERT OR IGNORE INTO findings(job_id, cve_id, kind, ip, port, target, tool, template_id, matcher_name, severity, evidence_json, created_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+	`, f.JobID, f.CVEID, kind, nullStr(strings.TrimSpace(f.IP)), nullInt(f.Port), nullStr(strings.TrimSpace(f.Target)), tool,
+		nullStr(strings.TrimSpace(f.TemplateID)), nullStr(strings.TrimSpace(f.MatcherName)), nullStr(strings.TrimSpace(f.Severity)), string(f.Evidence), now)
+	if err == nil {
+		return nil
+	}
+	// Backward-compat path for older DBs before "kind" migration.
 	_, err = s.db.ExecContext(ctx, `
 		INSERT OR IGNORE INTO findings(job_id, cve_id, ip, port, target, tool, template_id, matcher_name, severity, evidence_json, created_at)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?)
 	`, f.JobID, f.CVEID, nullStr(strings.TrimSpace(f.IP)), nullInt(f.Port), nullStr(strings.TrimSpace(f.Target)), tool,
-		nullStr(strings.TrimSpace(f.TemplateID)), nullStr(strings.TrimSpace(f.MatcherName)), nullStr(strings.TrimSpace(f.Severity)),
-		string(f.Evidence), now)
+		nullStr(strings.TrimSpace(f.TemplateID)), nullStr(strings.TrimSpace(f.MatcherName)), nullStr(strings.TrimSpace(f.Severity)), string(f.Evidence), now)
 	return err
 }
 
@@ -677,23 +744,28 @@ func nullInt(n int) any {
 }
 
 func (s *Store) ListFindingsByIP(ctx context.Context, ip string, limit, offset int) (out []Finding, err error) {
+	return s.ListFindingsByIPKind(ctx, ip, "", limit, offset)
+}
+
+func (s *Store) ListFindingsByIPKind(ctx context.Context, ip, kind string, limit, offset int) (out []Finding, err error) {
 	defer func() {
 		n := 0
 		if out != nil {
 			n = len(out)
 		}
-		s.trace("ListFindingsByIP", err, "ip", ip, "limit", limit, "returned", n)
+		s.trace("ListFindingsByIPKind", err, "ip", ip, "kind", normalizeFindingKindFilter(kind), "limit", limit, "returned", n)
 	}()
 	if limit <= 0 {
 		limit = 200
 	}
+	k := normalizeFindingKindFilter(kind)
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, job_id, cve_id, COALESCE(ip,''), COALESCE(port,0), COALESCE(target,''), COALESCE(tool,''), COALESCE(template_id,''), COALESCE(matcher_name,''), COALESCE(severity,''), evidence_json, created_at
+		SELECT id, job_id, cve_id, COALESCE(kind,'context'), COALESCE(ip,''), COALESCE(port,0), COALESCE(target,''), COALESCE(tool,''), COALESCE(template_id,''), COALESCE(matcher_name,''), COALESCE(severity,''), evidence_json, created_at
 		FROM findings
-		WHERE ip=?
+		WHERE ip=? AND (?='' OR kind=?)
 		ORDER BY id DESC
 		LIMIT ? OFFSET ?
-	`, ip, limit, offset)
+	`, ip, k, k, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -702,9 +774,10 @@ func (s *Store) ListFindingsByIP(ctx context.Context, ip string, limit, offset i
 		var f Finding
 		var created string
 		var evidence string
-		if err = rows.Scan(&f.ID, &f.JobID, &f.CVEID, &f.IP, &f.Port, &f.Target, &f.Tool, &f.TemplateID, &f.MatcherName, &f.Severity, &evidence, &created); err != nil {
+		if err = rows.Scan(&f.ID, &f.JobID, &f.CVEID, &f.Kind, &f.IP, &f.Port, &f.Target, &f.Tool, &f.TemplateID, &f.MatcherName, &f.Severity, &evidence, &created); err != nil {
 			return nil, err
 		}
+		f.Kind = normalizeFindingKind(f.Kind)
 		f.Evidence = json.RawMessage(evidence)
 		f.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
 		if f.CreatedAt.IsZero() {
@@ -717,23 +790,28 @@ func (s *Store) ListFindingsByIP(ctx context.Context, ip string, limit, offset i
 }
 
 func (s *Store) ListFindingsByCVE(ctx context.Context, cveID string, limit, offset int) (out []Finding, err error) {
+	return s.ListFindingsByCVEKind(ctx, cveID, "", limit, offset)
+}
+
+func (s *Store) ListFindingsByCVEKind(ctx context.Context, cveID, kind string, limit, offset int) (out []Finding, err error) {
 	defer func() {
 		n := 0
 		if out != nil {
 			n = len(out)
 		}
-		s.trace("ListFindingsByCVE", err, "cve_id", cveID, "limit", limit, "returned", n)
+		s.trace("ListFindingsByCVEKind", err, "cve_id", cveID, "kind", normalizeFindingKindFilter(kind), "limit", limit, "returned", n)
 	}()
 	if limit <= 0 {
 		limit = 200
 	}
+	k := normalizeFindingKindFilter(kind)
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, job_id, cve_id, COALESCE(ip,''), COALESCE(port,0), COALESCE(target,''), COALESCE(tool,''), COALESCE(template_id,''), COALESCE(matcher_name,''), COALESCE(severity,''), evidence_json, created_at
+		SELECT id, job_id, cve_id, COALESCE(kind,'context'), COALESCE(ip,''), COALESCE(port,0), COALESCE(target,''), COALESCE(tool,''), COALESCE(template_id,''), COALESCE(matcher_name,''), COALESCE(severity,''), evidence_json, created_at
 		FROM findings
-		WHERE cve_id=?
+		WHERE cve_id=? AND (?='' OR kind=?)
 		ORDER BY id DESC
 		LIMIT ? OFFSET ?
-	`, cveID, limit, offset)
+	`, cveID, k, k, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -742,9 +820,10 @@ func (s *Store) ListFindingsByCVE(ctx context.Context, cveID string, limit, offs
 		var f Finding
 		var created string
 		var evidence string
-		if err = rows.Scan(&f.ID, &f.JobID, &f.CVEID, &f.IP, &f.Port, &f.Target, &f.Tool, &f.TemplateID, &f.MatcherName, &f.Severity, &evidence, &created); err != nil {
+		if err = rows.Scan(&f.ID, &f.JobID, &f.CVEID, &f.Kind, &f.IP, &f.Port, &f.Target, &f.Tool, &f.TemplateID, &f.MatcherName, &f.Severity, &evidence, &created); err != nil {
 			return nil, err
 		}
+		f.Kind = normalizeFindingKind(f.Kind)
 		f.Evidence = json.RawMessage(evidence)
 		f.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
 		if f.CreatedAt.IsZero() {
@@ -754,6 +833,26 @@ func (s *Store) ListFindingsByCVE(ctx context.Context, cveID string, limit, offs
 	}
 	err = rows.Err()
 	return out, err
+}
+
+func normalizeFindingKind(v string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "confirmed":
+		return "confirmed"
+	default:
+		return "context"
+	}
+}
+
+func normalizeFindingKindFilter(v string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "", "all":
+		return ""
+	case "confirmed":
+		return "confirmed"
+	default:
+		return "context"
+	}
 }
 
 func (s *Store) ListScanEventsJSON(ctx context.Context, jobID string) (out []json.RawMessage, err error) {

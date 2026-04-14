@@ -1,6 +1,7 @@
 package api
 
 import (
+	"slices"
 	"strings"
 
 	"feed-to-pwn/internal/storage"
@@ -21,5 +22,26 @@ func groupFindingsByToolAndCVE(findings []storage.Finding) map[string]map[string
 		}
 		out[tool][cveID] = append(out[tool][cveID], f)
 	}
+	return out
+}
+
+// confirmedCVEIDsFromFindings returns unique CVE ids from confirmed findings only.
+func confirmedCVEIDsFromFindings(findings []storage.Finding) []string {
+	seen := make(map[string]struct{})
+	for _, f := range findings {
+		if !strings.EqualFold(strings.TrimSpace(f.Kind), "confirmed") {
+			continue
+		}
+		id := strings.TrimSpace(f.CVEID)
+		if id == "" {
+			continue
+		}
+		seen[id] = struct{}{}
+	}
+	out := make([]string, 0, len(seen))
+	for id := range seen {
+		out = append(out, id)
+	}
+	slices.Sort(out)
 	return out
 }

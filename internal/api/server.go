@@ -163,19 +163,31 @@ func (s *Server) handleSearchIP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
-	findings, _ := s.Store.ListFindingsByIP(r.Context(), host, 200, 0)
-	grouped := groupFindingsByToolAndCVE(findings)
+	confirmedFindings, _ := s.Store.ListFindingsByIPKind(r.Context(), host, "confirmed", 200, 0)
+	contextSignals, _ := s.Store.ListFindingsByIPKind(r.Context(), host, "context", 200, 0)
+	groupedConfirmed := groupFindingsByToolAndCVE(confirmedFindings)
+	groupedContext := groupFindingsByToolAndCVE(contextSignals)
+	confirmed := confirmedCVEIDsFromFindings(confirmedFindings)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ip":                 host,
-		"services":           rows,
-		"findings":           findings,
-		"findings_grouped": grouped,
+		"ip":                    host,
+		"services":              rows,
+		"findings":              confirmedFindings,
+		"findings_grouped":      groupedConfirmed,
+		"context_signals":       contextSignals,
+		"context_grouped":       groupedContext,
+		"cves_confirmed":        confirmed,
+		"confirmed_count":       len(confirmedFindings),
+		"context_signals_count": len(contextSignals),
 	})
 }
 
 func (s *Server) handleFindings(w http.ResponseWriter, r *http.Request) {
 	ip := strings.TrimSpace(r.URL.Query().Get("ip"))
 	cveID := strings.TrimSpace(r.URL.Query().Get("cve_id"))
+	kind := strings.TrimSpace(r.URL.Query().Get("kind"))
+	if kind == "" {
+		kind = "confirmed"
+	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 	switch {
@@ -183,20 +195,20 @@ func (s *Server) handleFindings(w http.ResponseWriter, r *http.Request) {
 		if parsed := net.ParseIP(ip); parsed != nil {
 			ip = parsed.String()
 		}
-		rows, err := s.Store.ListFindingsByIP(r.Context(), ip, limit, offset)
+		rows, err := s.Store.ListFindingsByIPKind(r.Context(), ip, kind, limit, offset)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"ip": ip, "items": rows})
+		writeJSON(w, http.StatusOK, map[string]any{"ip": ip, "kind": kind, "items": rows})
 		return
 	case cveID != "":
-		rows, err := s.Store.ListFindingsByCVE(r.Context(), cveID, limit, offset)
+		rows, err := s.Store.ListFindingsByCVEKind(r.Context(), cveID, kind, limit, offset)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"cve_id": cveID, "items": rows})
+		writeJSON(w, http.StatusOK, map[string]any{"cve_id": cveID, "kind": kind, "items": rows})
 		return
 	default:
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "provide ip or cve_id"})
@@ -206,12 +218,16 @@ func (s *Server) handleFindings(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleFindingsByCVE(w http.ResponseWriter, r *http.Request) {
 	cveID := strings.TrimSpace(r.PathValue("id"))
+	kind := strings.TrimSpace(r.URL.Query().Get("kind"))
+	if kind == "" {
+		kind = "confirmed"
+	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
-	rows, err := s.Store.ListFindingsByCVE(r.Context(), cveID, limit, offset)
+	rows, err := s.Store.ListFindingsByCVEKind(r.Context(), cveID, kind, limit, offset)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"cve_id": cveID, "items": rows})
+	writeJSON(w, http.StatusOK, map[string]any{"cve_id": cveID, "kind": kind, "items": rows})
 }

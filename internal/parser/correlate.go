@@ -23,17 +23,26 @@ func CorrelateJobFindings(ctx context.Context, st *storage.Store, jobID string) 
 	if err != nil {
 		return 0, err
 	}
+	state := &jobCorrelateState{
+		httpxHaystacks: indexHttpxProbes(events),
+		strictFP:       nucleiStrictFingerprint(),
+	}
 	for _, ev := range events {
-		n, pErr := correlateOneEvent(ctx, st, jobID, ev)
+		n, pErr := correlateOneEvent(ctx, st, jobID, ev, state)
 		if pErr != nil {
 			return inserted, pErr
 		}
 		inserted += n
 	}
+	nPromoted, pErr := promoteContextFindings(ctx, st, jobID, events, state)
+	if pErr != nil {
+		return inserted, pErr
+	}
+	inserted += nPromoted
 	return inserted, nil
 }
 
-func correlateOneEvent(ctx context.Context, st *storage.Store, jobID string, raw json.RawMessage) (int, error) {
+func correlateOneEvent(ctx context.Context, st *storage.Store, jobID string, raw json.RawMessage, state *jobCorrelateState) (int, error) {
 	var peek struct {
 		Event string `json:"event"`
 	}
@@ -42,7 +51,7 @@ func correlateOneEvent(ctx context.Context, st *storage.Store, jobID string, raw
 	}
 	switch strings.TrimSpace(peek.Event) {
 	case "nuclei_match":
-		return correlateNucleiMatch(ctx, st, jobID, raw)
+		return correlateNucleiMatch(ctx, st, jobID, raw, state)
 	case "masscan_open":
 		return correlateMasscanOpen(ctx, st, jobID, raw)
 	case "rustscan_open":
@@ -55,4 +64,3 @@ func correlateOneEvent(ctx context.Context, st *storage.Store, jobID string, raw
 		return 0, nil
 	}
 }
-

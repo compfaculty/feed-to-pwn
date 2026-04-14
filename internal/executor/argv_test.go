@@ -3,6 +3,7 @@ package executor
 import (
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"feed-to-pwn/internal/planner"
@@ -19,6 +20,34 @@ func TestEnsureNmapXMLOutput(t *testing.T) {
 	}
 	if got := ensureNmapXMLOutput([]string{"-oX", "/tmp/x.xml"}); len(got) != 2 {
 		t.Fatalf("passthrough -oX path: %v", got)
+	}
+}
+
+func TestMaybeEnableNmapVulscan(t *testing.T) {
+	base := []string{"-sV", "-Pn"}
+	got := maybeEnableNmapVulscan(base)
+	if len(got) != len(base) {
+		t.Fatalf("should be unchanged when disabled: %v", got)
+	}
+
+	t.Setenv("ENABLE_VULSCAN", "1")
+	got = maybeEnableNmapVulscan(base)
+	joined := ""
+	for _, a := range got {
+		joined += a + " "
+	}
+	if !strings.Contains(joined, "vulscan/vulscan.nse") {
+		t.Fatalf("missing vulscan script: %v", got)
+	}
+
+	got2 := maybeEnableNmapVulscan([]string{"--script", "default,safe"})
+	if len(got2) < 2 || !strings.Contains(got2[1], "vulscan/vulscan.nse") {
+		t.Fatalf("failed merge --script value: %v", got2)
+	}
+
+	got3 := maybeEnableNmapVulscan([]string{"--script=vulscan/vulscan.nse"})
+	if len(got3) != 1 {
+		t.Fatalf("should avoid duplicate vulscan: %v", got3)
 	}
 }
 

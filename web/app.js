@@ -343,6 +343,20 @@
     );
   }
 
+  function confidenceMeta(it) {
+    const ev = it && it.evidence && typeof it.evidence === "object" ? it.evidence : null;
+    if (!ev || ev.source !== "confidence_promoter") return "";
+    const score = typeof ev.score === "number" ? ev.score.toFixed(2) : "";
+    const threshold = typeof ev.threshold === "number" ? ev.threshold.toFixed(2) : "";
+    const reasons = Array.isArray(ev.reasons) ? ev.reasons.join(", ") : "";
+    const parts = [];
+    if (score) parts.push("score " + score);
+    if (threshold) parts.push("thr " + threshold);
+    if (reasons) parts.push(reasons);
+    if (parts.length === 0) return "";
+    return '<div class="muted">confidence: ' + esc(parts.join(" | ")) + "</div>";
+  }
+
   function ipGroupedFindingRows(it) {
     return (
       '<tr><td>' +
@@ -352,7 +366,7 @@
       '</td><td>' +
       esc(it.template_id || '') +
       '</td><td>' +
-      esc(it.matcher_name || '') +
+      esc(it.matcher_name || '') + confidenceMeta(it) +
       '</td><td class="muted">' +
       esc(fmtTime(it.created_at)) +
       '</td></tr>' +
@@ -502,7 +516,7 @@
             '</td><td>' +
             esc(it.target || '') +
             '</td><td>' +
-            esc(it.template_id || '') +
+            esc(it.template_id || '') + confidenceMeta(it) +
             '</td><td class="muted">' +
             esc(fmtTime(it.created_at)) +
             '</td></tr>' +
@@ -570,8 +584,14 @@
         );
         const svcs = data.services || [];
         const findings = data.findings || [];
+        const contextSignals = data.context_signals || [];
         const fg = data.findings_grouped;
+        const cg = data.context_grouped;
+        const cvesConfirmed = Array.isArray(data.cves_confirmed)
+          ? data.cves_confirmed
+          : [];
         const groupedEmpty = isFindingsGroupedEmpty(fg);
+        const contextGroupedEmpty = isFindingsGroupedEmpty(cg);
         const svcRows = svcs
           .map(function (r) {
             return (
@@ -611,18 +631,18 @@
         let findingsSection = "";
         if (!groupedEmpty) {
           findingsSection +=
-            '<h2>findings (by tool / CVE)</h2>' +
+            '<h2>confirmed findings (by tool / CVE)</h2>' +
             '<div class="panel findings-grouped-panel">' +
             renderFindingsGroupedHTML(fg) +
             "</div>";
         }
         if (findings.length > 0) {
           if (groupedEmpty) {
-            findingsSection += '<h2>findings</h2>' + flatTable;
+            findingsSection += '<h2>confirmed findings</h2>' + flatTable;
           } else {
             findingsSection +=
               '<details class="flat-findings-wrap">' +
-              '<summary class="muted">flat list (' +
+              '<summary class="muted">flat confirmed list (' +
               findings.length +
               ")</summary>" +
               flatTable +
@@ -630,11 +650,40 @@
           }
         } else if (groupedEmpty) {
           findingsSection +=
-            '<h2>findings</h2>' +
+            '<h2>confirmed findings</h2>' +
             '<div class="table-wrap"><table><thead><tr><th>cve</th><th>tool</th><th>sev</th><th>target</th></tr></thead><tbody>' +
             '<tr><td colspan="4" class="empty">none</td></tr>' +
             "</tbody></table></div>";
         }
+        let contextSection = "";
+        if (!contextGroupedEmpty) {
+          contextSection +=
+            '<h2>context signals (not confirmed)</h2>' +
+            '<div class="panel findings-grouped-panel">' +
+            renderFindingsGroupedHTML(cg) +
+            "</div>";
+        } else if (contextSignals.length === 0) {
+          contextSection += '<h2>context signals (not confirmed)</h2><p class="muted">none</p>';
+        }
+        const confirmedBlock =
+          '<h2>confirmed CVEs</h2>' +
+          '<div class="panel">' +
+          (cvesConfirmed.length
+            ? '<ul class="cve-confirmed-list">' +
+              cvesConfirmed
+                .map(function (id) {
+                  return (
+                    '<li><a href="#/cve/' +
+                    encodeURIComponent(id) +
+                    '" class="mono">' +
+                    esc(id) +
+                    "</a></li>"
+                  );
+                })
+                .join("") +
+              "</ul>"
+            : '<p class="muted">none</p>') +
+          "</div>";
         out.innerHTML =
           '<p class="muted">host ' +
           esc(data.ip || v) +
@@ -643,7 +692,9 @@
           '<div class="table-wrap"><table><thead><tr><th>ip</th><th>port</th><th>proto</th><th>title/server</th><th>cache</th></tr></thead><tbody>' +
           (svcRows || '<tr><td colspan="5" class="empty">none</td></tr>') +
           "</tbody></table></div>" +
-          findingsSection;
+          confirmedBlock +
+          findingsSection +
+          contextSection;
       } catch (e) {
         out.innerHTML = '<div class="err-box">' + esc(e.message) + "</div>";
       }
@@ -689,7 +740,7 @@
           })
           .join("");
         document.getElementById("ip-hosts-wrap").innerHTML =
-          "<table><thead><tr><th>ip</th><th>ports</th><th>cves</th><th>title</th><th>banner</th><th>services</th><th>last_scan</th></tr></thead><tbody>" +
+          "<table><thead><tr><th>ip</th><th>ports</th><th title=\"fingerprint-gated Nuclei only\">CVEs (confirmed)</th><th>title</th><th>banner</th><th>services</th><th>last_scan</th></tr></thead><tbody>" +
           (hrows || '<tr><td colspan="7" class="empty">none</td></tr>') +
           "</tbody></table>";
 

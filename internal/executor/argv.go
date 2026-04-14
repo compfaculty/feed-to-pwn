@@ -2,6 +2,7 @@ package executor
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 
@@ -23,6 +24,7 @@ func stepArgs(step planner.PlanStep, batchListPath string, ratePPS int) ([]strin
 	case "httpx":
 		base = append(base, "-l", batchListPath)
 	case "nmap":
+		base = maybeEnableNmapVulscan(base)
 		base = ensureNmapXMLOutput(base)
 		base = append(base, "-iL", batchListPath)
 	case "nuclei":
@@ -79,6 +81,59 @@ func ensureNmapXMLOutput(args []string) []string {
 	out := append([]string(nil), args...)
 	out = append(out, "-oX", "-")
 	return out
+}
+
+func maybeEnableNmapVulscan(args []string) []string {
+	if !envBool("ENABLE_VULSCAN") {
+		return args
+	}
+	script := strings.TrimSpace(os.Getenv("VULSCAN_SCRIPT"))
+	if script == "" {
+		script = "vulscan/vulscan.nse"
+	}
+	out := append([]string(nil), args...)
+	// Already explicitly enabled.
+	for i := 0; i < len(out); i++ {
+		a := strings.TrimSpace(out[i])
+		la := strings.ToLower(a)
+		if strings.HasPrefix(la, "--script=") && strings.Contains(strings.ToLower(a), "vulscan") {
+			return out
+		}
+		if la == "--script" && i+1 < len(out) && strings.Contains(strings.ToLower(out[i+1]), "vulscan") {
+			return out
+		}
+	}
+	// Merge into existing --script arg if present.
+	for i := 0; i < len(out); i++ {
+		a := strings.TrimSpace(out[i])
+		la := strings.ToLower(a)
+		if strings.HasPrefix(la, "--script=") {
+			v := strings.TrimSpace(a[len("--script="):])
+			if v == "" {
+				out[i] = "--script=" + script
+			} else {
+				out[i] = "--script=" + v + "," + script
+			}
+			return out
+		}
+		if la == "--script" && i+1 < len(out) {
+			v := strings.TrimSpace(out[i+1])
+			if v == "" {
+				out[i+1] = script
+			} else {
+				out[i+1] = v + "," + script
+			}
+			return out
+		}
+	}
+	// No script args found; add fresh one.
+	out = append(out, "--script", script)
+	return out
+}
+
+func envBool(k string) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(k)))
+	return v == "1" || v == "true" || v == "yes" || v == "on"
 }
 
 func ensureMasscanJSONStdout(args []string) []string {

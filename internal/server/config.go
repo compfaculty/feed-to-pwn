@@ -26,6 +26,8 @@ type Config struct {
 	RateLimitPPS    int
 	BatchSize       int
 	WebDir          string
+	ScanMaxAttempts int
+	ScanRetryDelay  time.Duration
 	Verbose         bool
 	VerboseDB       bool
 }
@@ -54,6 +56,8 @@ func LoadFromEnv() (*Config, error) {
 		ScanJobWorkers:  2,
 		BatchSize:       1000,
 		WebDir:          getEnv("WEB_DIR", "web"),
+		ScanMaxAttempts: 2,
+		ScanRetryDelay:  5 * time.Second,
 	}
 	if v := os.Getenv("POLL_INTERVAL"); v != "" {
 		d, err := time.ParseDuration(v)
@@ -110,6 +114,20 @@ func LoadFromEnv() (*Config, error) {
 			return nil, fmt.Errorf("BATCH_SIZE must be a positive integer")
 		}
 		c.BatchSize = n
+	}
+	if v := os.Getenv("SCAN_MAX_ATTEMPTS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			return nil, fmt.Errorf("SCAN_MAX_ATTEMPTS must be a positive integer")
+		}
+		c.ScanMaxAttempts = n
+	}
+	if v := os.Getenv("SCAN_RETRY_DELAY"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < 0 {
+			return nil, fmt.Errorf("SCAN_RETRY_DELAY: %w", err)
+		}
+		c.ScanRetryDelay = d
 	}
 	ev := strings.TrimSpace(strings.ToLower(os.Getenv("ENABLE_LLM")))
 	c.EnableLLM = ev == "1" || ev == "true" || ev == "yes"

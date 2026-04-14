@@ -346,6 +346,15 @@ pre.json {
   gap: 0.5rem;
 }
 
+.cve-confirmed-list {
+  margin: 0.35rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.cve-confirmed-list li {
+  margin: 0.2rem 0;
+}
+
 details.group-tool {
   border: 1px solid var(--border);
   background: var(--bg);

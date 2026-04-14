@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"syscall"
@@ -152,8 +153,16 @@ func main() {
 		BatchSize:          cfg.BatchSize,
 		RateLimitPPS:       cfg.RateLimitPPS,
 		ArtifactDir:        cfg.ArtifactDir,
+		MaxAttempts:        cfg.ScanMaxAttempts,
+		RetryDelay:         cfg.ScanRetryDelay,
 		Logger:             logger,
 		Verbose:            cfg.Verbose,
+	}
+
+	if resumed, err := store.RequeueRunningScanJobs(ctx); err != nil {
+		logger.Printf("resume running jobs: %v", err)
+	} else if resumed > 0 {
+		logger.Printf("resume running jobs: requeued=%d", resumed)
 	}
 
 	for i := 0; i < cfg.ScanJobWorkers; i++ {
@@ -217,9 +226,21 @@ func main() {
 
 	var webFS http.Handler
 	webOK := false
-	if fi, err := os.Stat(cfg.WebDir); err == nil && fi.IsDir() {
-		webFS = http.FileServer(http.Dir(cfg.WebDir))
-		webOK = true
+	webAbs := cfg.WebDir
+	if abs, err := filepath.Abs(cfg.WebDir); err == nil {
+		webAbs = abs
+	}
+	webAllowed, webReason := server.WebDirAllowed(cfg.WebDir)
+	if webAllowed {
+		if fi, err := os.Stat(cfg.WebDir); err == nil && fi.IsDir() {
+			webFS = http.FileServer(http.Dir(cfg.WebDir))
+			webOK = true
+		}
+	}
+	if webAllowed {
+		logger.Printf("http_static web_dir=%q web_dir_abs=%q mounted=%t reason=%q", cfg.WebDir, webAbs, webOK, webReason)
+	} else {
+		logger.Printf("http_static web_dir=%q web_dir_abs=%q mounted=false reason=%q", cfg.WebDir, webAbs, webReason)
 	}
 
 	apiSrv := &api.Server{

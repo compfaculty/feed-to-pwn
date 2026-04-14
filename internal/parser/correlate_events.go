@@ -7,13 +7,14 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
 	"feed-to-pwn/internal/storage"
 )
 
-func correlateNucleiMatch(ctx context.Context, st *storage.Store, jobID string, raw []byte) (int, error) {
+func correlateNucleiMatch(ctx context.Context, st *storage.Store, jobID string, raw []byte, state *jobCorrelateState) (int, error) {
 	cveID, match, evidence, ok, pErr := ParseNucleiMatchEvent(raw)
 	if pErr != nil {
 		return 0, pErr
@@ -21,9 +22,17 @@ func correlateNucleiMatch(ctx context.Context, st *storage.Store, jobID string, 
 	if !ok {
 		return 0, nil
 	}
+	passes, err := nucleiMatchPassesGate(ctx, st, cveID, &match, state)
+	if err != nil {
+		return 0, err
+	}
+	if !passes {
+		return 0, nil
+	}
 	f := storage.Finding{
 		JobID:       jobID,
 		CVEID:       cveID,
+		Kind:        "confirmed",
 		IP:          match.IP,
 		Port:        match.Port,
 		Target:      strings.TrimSpace(targetFromMatch(match)),
@@ -74,6 +83,7 @@ func correlateMasscanOpen(ctx context.Context, st *storage.Store, jobID string, 
 		f := storage.Finding{
 			JobID:       jobID,
 			CVEID:       cveID,
+			Kind:        "context",
 			IP:          ip,
 			Port:        p.Port,
 			Target:      target,
@@ -119,6 +129,7 @@ func correlateRustscanOpen(ctx context.Context, st *storage.Store, jobID string,
 		f := storage.Finding{
 			JobID:       jobID,
 			CVEID:       cveID,
+			Kind:        "context",
 			IP:          ip,
 			Port:        port,
 			Target:      target,
@@ -167,6 +178,7 @@ func correlateHttpxProbe(ctx context.Context, st *storage.Store, jobID string, r
 	f := storage.Finding{
 		JobID:       jobID,
 		CVEID:       cveID,
+		Kind:        "context",
 		IP:          ipStr,
 		Port:        portNum,
 		Target:      u,
@@ -262,18 +274,19 @@ func correlateNmapScan(ctx context.Context, st *storage.Store, jobID string, raw
 				matcher = "open"
 			}
 			evidence, _ := json.Marshal(map[string]any{
-				"protocol":   strings.TrimSpace(p.Protocol),
-				"port":       portNum,
-				"service":    strings.TrimSpace(p.Service.Name),
-				"product":    strings.TrimSpace(p.Service.Product),
-				"version":    strings.TrimSpace(p.Service.Version),
-				"extrainfo":  strings.TrimSpace(p.Service.Extrainfo),
-				"state":      strings.TrimSpace(p.State.State),
+				"protocol":    strings.TrimSpace(p.Protocol),
+				"port":        portNum,
+				"service":     strings.TrimSpace(p.Service.Name),
+				"product":     strings.TrimSpace(p.Service.Product),
+				"version":     strings.TrimSpace(p.Service.Version),
+				"extrainfo":   strings.TrimSpace(p.Service.Extrainfo),
+				"state":       strings.TrimSpace(p.State.State),
 				"xml_excerpt": truncateRunes(xmlStr, 4096),
 			})
 			f := storage.Finding{
 				JobID:       jobID,
 				CVEID:       cveID,
+				Kind:        "context",
 				IP:          ip,
 				Port:        portNum,
 				Target:      target,
@@ -286,6 +299,12 @@ func correlateNmapScan(ctx context.Context, st *storage.Store, jobID string, raw
 				return inserted, err
 			}
 			inserted++
+			for _, vf := range vulscanFindingsForPort(jobID, cveID, ip, portNum, p, xmlStr) {
+				if err := st.UpsertFinding(ctx, vf); err != nil {
+					return inserted, err
+				}
+				inserted++
+			}
 		}
 	}
 	return inserted, nil
@@ -332,6 +351,12 @@ type nmapXMLPort struct {
 		Version   string `xml:"version,attr"`
 		Extrainfo string `xml:"extrainfo,attr"`
 	} `xml:"service"`
+	Scripts []nmapXMLScript `xml:"script"`
+}
+
+type nmapXMLScript struct {
+	ID     string `xml:"id,attr"`
+	Output string `xml:"output,attr"`
 }
 
 func pickNmapAddress(addrs []nmapXMLAddr) string {
@@ -363,4 +388,81 @@ func formatHostPort(ip string, port int) string {
 		return fmt.Sprintf("[%s]:%d", ip, port)
 	}
 	return fmt.Sprintf("%s:%d", ip, port)
+}
+
+var vulscanCVERe = regexp.MustCompile(`(?i)\bCVE-\d{4}-\d{4,7}\b`)
+
+func vulscanFindingsForPort(jobID, defaultCVE, ip string, port int, p nmapXMLPort, xmlStr string) []storage.Finding {
+	var out []storage.Finding
+	for _, sc := range p.Scripts {
+		sid := strings.ToLower(strings.TrimSpace(sc.ID))
+		if !strings.Contains(sid, "vulscan") {
+			continue
+		}
+		output := strings.TrimSpace(sc.Output)
+		if output == "" {
+			continue
+		}
+		lines := strings.Split(output, "\n")
+		for _, ln := range lines {
+			line := strings.TrimSpace(ln)
+			if line == "" {
+				continue
+			}
+			candidateID, title := parseVulscanLine(line)
+			cveID := strings.TrimSpace(defaultCVE)
+			if c := vulscanCVERe.FindString(strings.ToUpper(candidateID + " " + title)); c != "" {
+				cveID = strings.ToUpper(c)
+			}
+			if cveID == "" {
+				continue
+			}
+			matcher := strings.TrimSpace(candidateID)
+			if matcher == "" {
+				matcher = "vulscan_candidate"
+			}
+			ev, _ := json.Marshal(map[string]any{
+				"source":          "vulscan",
+				"script_id":       sc.ID,
+				"candidate_id":    candidateID,
+				"candidate_title": title,
+				"line":            line,
+				"protocol":        strings.TrimSpace(p.Protocol),
+				"port":            port,
+				"service":         strings.TrimSpace(p.Service.Name),
+				"product":         strings.TrimSpace(p.Service.Product),
+				"version":         strings.TrimSpace(p.Service.Version),
+				"xml_excerpt":     truncateRunes(xmlStr, 4096),
+			})
+			out = append(out, storage.Finding{
+				JobID:       jobID,
+				CVEID:       cveID,
+				Kind:        "context",
+				IP:          ip,
+				Port:        port,
+				Target:      formatHostPort(ip, port),
+				Tool:        "vulscan",
+				TemplateID:  "vulscan/vulscan.nse",
+				MatcherName: matcher,
+				Severity:    "info",
+				Evidence:    ev,
+			})
+		}
+	}
+	return out
+}
+
+func parseVulscanLine(line string) (id, title string) {
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return "", ""
+	}
+	if strings.HasPrefix(line, "[") {
+		if end := strings.Index(line, "]"); end > 1 {
+			id = strings.TrimSpace(line[1:end])
+			title = strings.TrimSpace(line[end+1:])
+			return id, title
+		}
+	}
+	return "", line
 }

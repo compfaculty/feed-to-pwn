@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 )
 
 var ddlStatements = []string{
@@ -40,12 +41,14 @@ var ddlStatements = []string{
 	`CREATE TABLE IF NOT EXISTS scan_jobs (
 		id TEXT PRIMARY KEY,
 		status TEXT NOT NULL,
+		attempt_count INTEGER NOT NULL DEFAULT 0,
 		config_json TEXT,
 		error TEXT,
 		created_at TEXT NOT NULL,
 		started_at TEXT,
 		finished_at TEXT
 	);`,
+	`CREATE INDEX IF NOT EXISTS idx_scan_jobs_status_created ON scan_jobs(status, created_at);`,
 	`CREATE TABLE IF NOT EXISTS scan_events (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		job_id TEXT NOT NULL,
@@ -57,6 +60,7 @@ var ddlStatements = []string{
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		job_id TEXT NOT NULL,
 		cve_id TEXT NOT NULL,
+		kind TEXT NOT NULL DEFAULT 'context',
 		ip TEXT,
 		port INTEGER,
 		target TEXT,
@@ -78,6 +82,21 @@ func applyDDL(ctx context.Context, db *sql.DB) error {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
 			return fmt.Errorf("ddl: %w", err)
 		}
+	}
+	// Lightweight schema migration for older DB files.
+	_, err := db.ExecContext(ctx, `ALTER TABLE findings ADD COLUMN kind TEXT NOT NULL DEFAULT 'context'`)
+	if err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column name") {
+		return fmt.Errorf("ddl alter findings.kind: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_findings_kind ON findings(kind)`); err != nil {
+		return fmt.Errorf("ddl idx findings.kind: %w", err)
+	}
+	_, err = db.ExecContext(ctx, `ALTER TABLE scan_jobs ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0`)
+	if err != nil && !strings.Contains(strings.ToLower(err.Error()), "duplicate column name") {
+		return fmt.Errorf("ddl alter scan_jobs.attempt_count: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_scan_jobs_status_created ON scan_jobs(status, created_at)`); err != nil {
+		return fmt.Errorf("ddl idx scan_jobs status/created: %w", err)
 	}
 	return nil
 }

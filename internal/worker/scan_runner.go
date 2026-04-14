@@ -26,6 +26,8 @@ type ScanRunner struct {
 	BatchSize          int
 	RateLimitPPS       int
 	ArtifactDir        string
+	MaxAttempts        int
+	RetryDelay         time.Duration
 	Logger             *log.Logger
 	Verbose            bool
 }
@@ -103,7 +105,16 @@ func (r *ScanRunner) RunJob(ctx context.Context, jobID string) error {
 	}
 
 	started := time.Now().UTC()
-	_ = r.Store.UpdateScanJob(ctx, jobID, "running", "", &started, nil)
+	ok, attempt, err := r.Store.MarkScanJobRunning(ctx, jobID, started)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("job %s not queueable", jobID)
+	}
+	if r.Verbose {
+		lg.Printf("job_attempt id=%s attempt=%d", jobID, attempt)
+	}
 
 	planJSONs, err := r.Store.ListPlansByCVEIDs(ctx, body.CVEIDs)
 	if err != nil {
@@ -157,6 +168,24 @@ func (r *ScanRunner) RunJob(ctx context.Context, jobID string) error {
 
 	fin := time.Now().UTC()
 	if runErr != nil {
+		maxAttempts := r.MaxAttempts
+		if maxAttempts < 1 {
+			maxAttempts = 2
+		}
+		if attempt < maxAttempts {
+			msg := fmt.Sprintf("attempt %d/%d failed: %v", attempt, maxAttempts, runErr)
+			if _, rerr := r.Store.MarkScanJobRetryable(ctx, jobID, msg); rerr != nil {
+				_ = r.Store.UpdateScanJob(ctx, jobID, "failed", msg+"; retry mark: "+rerr.Error(), &started, &fin)
+				return runErr
+			}
+			if d := r.RetryDelay; d > 0 {
+				select {
+				case <-ctx.Done():
+				case <-time.After(d):
+				}
+			}
+			return runErr
+		}
 		if r.Verbose {
 			lg.Printf("job_failed id=%s err=%v", jobID, runErr)
 		}
