@@ -4,15 +4,21 @@ Use this file when opening a **new chat** to continue. Do not rely on prior thre
 
 Also attach **[AGENTS.md](AGENTS.md)** for build commands, directory map, and invariants. Product scope: **[PRD.md](PRD.md)**.
 
-**Current focus:** **`web/`** UI (S2). Stages A–E are done; S1 search/ip grouping is delivered.
+**Current focus:** Post-S8 stabilization and follow-on hardening.
 
 ## Current sprint
 
 | Story | Status | Owner note |
 |-------|--------|------------|
 | S1 — Richer `/api/v1/search/ip` (group/summarize `findings` by tool/CVE; coherent JSON for UI) | Done | `findings_grouped` nested by tool → `cve_id`; `internal/api/grouping.go`, `server.go`, `api_test.go` |
-| S2 — `web/` read-only dashboard (CVE / plan / findings; consume `/api/v1/*`) | Next | `web/` |
-| S3 — Hardening spike: document retry/resume gaps; optional follow-up stories | Backlog | `internal/worker/`, `internal/storage/` |
+| S2 — Finding classification (`confirmed` vs `context`) | Done | Parser/storage/api split blocks port-only CVE confirmation |
+| S3 — Multi-evidence confirmation gate | Done | Corroboration enforced across vulscan/nmap/httpx evidence |
+| S4 — Template-independent fingerprint module | Done | Promotion path confirms without relying only on Nuclei templates |
+| S4a — Nmap Vulscan adapter | Done | `vulscan` NSE output parsed as candidate evidence in scoring pipeline |
+| S5 — Confidence scoring + policy threshold | Done | Confidence scoring and reason codes persisted in finding evidence |
+| S6 — Precision benchmark harness (>=90%) | Done | Parser harness test enforces >=90% precision baseline |
+| S7 — `web/` read-only dashboard refinement | Done | Confirmed and context findings rendered separately with counts |
+| S8 — Hardening spike: retries/resume follow-up | Done | Retry and restart requeue flow in worker/storage |
 
 ## Epics, stories, acceptance, Definition of Done
 
@@ -36,12 +42,33 @@ Also attach **[AGENTS.md](AGENTS.md)** for build commands, directory map, and in
 |----|--------|------------|-----|
 | S2 | Dashboard + search UX | Pages load from `/app/`; data from documented `/api/v1/*` endpoints; no secrets in front-end | Manual browse + no console errors on happy path |
 
+### Epic: Vulnerability confirmation precision
+
+| ID | Story | Acceptance | DoD |
+|----|--------|------------|-----|
+| S2 | Finding classification split | Non-confirmatory recon outputs are persisted as `context`; only validated records are `confirmed` | Parser + storage + API tests updated |
+| S3 | Multi-evidence confirmation gate | CVE is confirmed only when policy threshold is met by independent evidence (not port-only) | `internal/parser/` tests for true/false cases |
+| S4 | Template-independent fingerprint module | At least one non-Nuclei confirmation path works for a known test CVE/service pair | Module tests + integration fixture |
+| S4a | Vulscan signal integration | Nmap run with `vulscan/vulscan.nse` yields normalized candidate rows; candidate-only by default until confidence threshold is met | Parser + adapter tests; fixture corpus |
+| S5 | Confidence scoring and reason codes | API exposes confidence and machine-readable reason codes per confirmed finding | API tests + docs touchpoint |
+| S6 | Precision benchmark harness | Validation run reports >=90% precision on maintained lab fixture corpus | Reproducible harness + baseline artifact |
+
 ### Epic: Hardening
 
 | ID | Story | Acceptance | DoD |
 |----|--------|------------|-----|
 | S3 | Resumable scan state (when implemented) | Job can resume after restart per documented semantics | Storage + worker tests + smoke job flow |
 | S4 | Retries (when implemented) | Failed step retry policy documented and covered by tests | Tests + log evidence in dry-run or mock |
+
+### Epic: Fingerprint module architecture (new)
+
+| ID | Story | Acceptance | DoD |
+|----|--------|------------|-----|
+| F1 | Normalized service fingerprint model | Unified record for product/vendor/version/protocol cues across nmap/httpx/nuclei/custom probes | Unit tests for merge/normalization |
+| F2 | Fingerprint module registry | Module interface supports built-in and custom checks with deterministic execution | Registry tests + example module |
+| F3 | External probe adapter | Optional adapters can call vetted external tools and normalize outputs | Adapter tests with hermetic fixtures |
+| F4 | Explainable evidence chain | Stored finding includes reason codes and source evidence references | Storage/API tests; UI render sanity |
+| F5 | Vulscan parser + mapper | Parse NSE lines into `{id,title,product,version,db_source}` and map to CVE intel IDs when possible | Deterministic parser tests with sample NSE output |
 
 ### Epic: Parser polish (optional)
 
@@ -146,12 +173,23 @@ Optional: hit one read API you are changing, e.g. `GET /api/v1/stats` or `/api/v
 go run ./cmd/server
 ```
 
-## Next stages (after Stage E)
+## Next stages (after S8 completion)
 
 1. ~~**Richer `/api/v1/search/ip`**~~ — **Done:** response includes `findings_grouped` (tool → `cve_id` → findings); flat `findings` unchanged (`internal/api/`).
-2. **`web/` UI** — Vanilla JS (or other) consuming `/api/v1/*` (Stage D may already mount static files; evolve UI here).
-3. **Hardening** — Resumable scan state, retries, optional PostgreSQL adapter, API auth if exposed, stricter DOM intel in `cveintel` stage.
-4. **Parser polish (optional)** — Malformed nmap XML edge cases, duplicate-job `findings` semantics (unique key does not include `cve_id`).
+2. **Policy tuning** — Adjust confidence weights/thresholds from lab validation feedback.
+3. **Adapter expansion** — Add additional non-template probes and curated fingerprint modules.
+4. **Hardening backlog** — Optional PostgreSQL adapter, API auth if exposed, stricter intel extraction.
+
+## Vulscan integration notes
+
+- Run mode: `nmap -sV --script=vulscan/vulscan.nse ...` as an optional enrichment stage.
+- Trust model: vulscan hits are **candidate evidence**, never auto-confirm by themselves.
+- Parser output should capture:
+  - vulnerability ID/reference,
+  - title,
+  - matched product/version strings,
+  - database source (`cve`, `securityfocus`, etc).
+- Confirmation policy should require at least one additional independent signal (e.g., httpx/nmap service fingerprint alignment or nuclei match).
 
 ## Design notes for planners
 
