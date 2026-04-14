@@ -65,7 +65,9 @@ func (w *jsonlScanSink) Write(p []byte) (int, error) {
 		if err := json.Unmarshal(line, &raw); err != nil {
 			raw = json.RawMessage(line)
 		}
-		_ = w.store.AppendScanEvent(w.ctx, w.jobID, raw)
+		if err := w.store.AppendScanEvent(w.ctx, w.jobID, raw); err != nil {
+			return 0, fmt.Errorf("append scan event %s: %w", w.jobID, err)
+		}
 	}
 	return len(p), nil
 }
@@ -157,13 +159,16 @@ func (r *ScanRunner) RunJob(ctx context.Context, jobID string) error {
 			lg.Printf("plan_done job=%s cve=%s steps=%d skipped=%v survivors=%d reason=%q",
 				jobID, res.CVEID, res.StepsExecuted, res.Skipped, len(res.FinalSurvivors), res.Reason)
 		}
-		_ = r.Store.AppendScanEvent(ctx, jobID, map[string]any{
+		if err := r.Store.AppendScanEvent(ctx, jobID, map[string]any{
 			"event":   "plan_done",
 			"cve_id":  res.CVEID,
 			"skipped": res.Skipped,
 			"reason":  res.Reason,
 			"steps":   res.StepsExecuted,
-		})
+		}); err != nil {
+			runErr = fmt.Errorf("append plan_done event: %w", err)
+			break
+		}
 	}
 
 	fin := time.Now().UTC()

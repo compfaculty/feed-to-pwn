@@ -45,7 +45,7 @@ func LoadFromEnv() (*Config, error) {
 		Listen:          getEnv("LISTEN", ":8080"),
 		DBPath:          getEnv("DB_PATH", "feed-to-pwn.db"),
 		FeedURL:         getEnv("FEED_URL", "https://cvefeed.io/rssfeed/severity/high.atom"),
-		TargetsPath:     getEnv("TARGETS_PATH", "targets.txt"),
+		TargetsPath:     getEnv("TARGETS_PATH", "docs/targets.txt"),
 		ArtifactDir:     os.Getenv("ARTIFACT_DIR"),
 		EnvFile:         getEnv("ENV_FILE", ".env"),
 		PollInterval:    10 * time.Minute,
@@ -124,8 +124,11 @@ func LoadFromEnv() (*Config, error) {
 	}
 	if v := os.Getenv("SCAN_RETRY_DELAY"); v != "" {
 		d, err := time.ParseDuration(v)
-		if err != nil || d < 0 {
+		if err != nil {
 			return nil, fmt.Errorf("SCAN_RETRY_DELAY: %w", err)
+		}
+		if d < 0 {
+			return nil, fmt.Errorf("SCAN_RETRY_DELAY must be >= 0")
 		}
 		c.ScanRetryDelay = d
 	}

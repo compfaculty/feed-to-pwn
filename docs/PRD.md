@@ -1,6 +1,6 @@
 # PRD — feed-to-pwn (product)
 
-Short product spec for scope and prioritization. Implementation detail lives in **[PLAN.md](PLAN.md)**; operator detail in **[README.md](README.md)**.
+Short product spec for scope and prioritization. Implementation detail lives in **[PLAN.md](PLAN.md)**; operator detail in **[README.md](../README.md)**.
 
 ## Problem
 

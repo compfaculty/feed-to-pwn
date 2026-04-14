@@ -252,8 +252,12 @@ func main() {
 	}
 
 	srv := &http.Server{
-		Addr:    cfg.Listen,
-		Handler: apiSrv.NewMux(),
+		Addr:              cfg.Listen,
+		Handler:           apiSrv.NewMux(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	go func() {

@@ -1,6 +1,6 @@
 # AGENTS — instructions for humans and AI (feed-to-pwn)
 
-Use this file at the start of a Cursor chat: `@AGENTS.md` (optionally with `@PLAN.md`).
+Use this file at the start of a Cursor chat: `@docs/AGENTS.md` (optionally with `@docs/PLAN.md`).
 
 ## Project
 
@@ -43,7 +43,7 @@ Smoke: `GET http://127.0.0.1:8080/health` (see [`README.md`](README.md) for env 
 
 - **[PRD.md](PRD.md)** — what we are building (MVP, V2, non-goals).
 - **[PLAN.md](PLAN.md)** — implementation phases, file map, current sprint stories, smoke checklist.
-- **[README.md](README.md)** — operator runbook, env table, API examples.
+- **[README.md](../README.md)** — operator runbook, env table, API examples.
 
 ## Invariants (do not break without an explicit story)
 
